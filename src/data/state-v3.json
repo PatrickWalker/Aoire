@@ -1,0 +1,46 @@
+{
+ "_note": "Edit me, then run gen_v3.py. active = roaming sheep (<=3/field); penned = shipped sheep this week; status = layers shown for that field.",
+ "backlog": 17,
+ "fields": {
+  "1": {
+   "active": 2,
+   "penned": 3,
+   "status": [
+    "farmer"
+   ]
+  },
+  "2": {
+   "active": 1,
+   "penned": 3,
+   "status": [
+    "fog"
+   ]
+  },
+  "3": {
+   "active": 1,
+   "penned": 3,
+   "status": [
+    "mud"
+   ]
+  },
+  "4": {
+   "active": 2,
+   "penned": 2,
+   "status": [
+    "overgrowth"
+   ]
+  },
+  "5": {
+   "active": 1,
+   "penned": 2,
+   "status": [
+    "fox"
+   ]
+  },
+  "6": {
+   "active": 1,
+   "penned": 2,
+   "status": []
+  }
+ }
+}

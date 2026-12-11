@@ -1,0 +1,225 @@
+import { Container, Sprite, type Texture } from "pixi.js";
+import type { FieldDef, Point, SceneData } from "../../data/types";
+import {
+  bodyInside,
+  degToRad,
+  hashString,
+  lerpAngle,
+  mulberry32,
+  type Obstacle,
+} from "../geometry";
+import { placeCrew } from "../placement";
+import { requireSpec, spriteFrom } from "../textures";
+import type { Toggles } from "../toggles";
+
+const MAX_ACTIVE = 3;
+const BODY = 16;
+const LOOK = 26;
+
+interface Sheep {
+  sprite: Sprite;
+  field: FieldDef;
+  obstacles: Obstacle[];
+  x: number;
+  y: number;
+  heading: number;
+  target: number;
+  speed: number;
+  turn: number;
+  untilTurn: number;
+  graze: number;
+  faceLeft: boolean;
+  headOnLeft: boolean;
+  base: number;
+  phase: number;
+  rng: () => number;
+}
+
+/** Active bets: a few sheep grazing inside each field, never through the walls. */
+export class RoamingLayer {
+  private readonly sheep: Sheep[] = [];
+
+  constructor(
+    data: SceneData,
+    props: Container,
+    textures: Map<string, Texture>,
+  ) {
+    const sheepA = requireSpec(data.sprites, "sheep-1.png");
+    const sheepB = requireSpec(data.sprites, "sheep-2.png");
+
+    for (const field of data.map.fields) {
+      const state = data.state.fields[field.id];
+      const count = Math.min(state?.active ?? 0, MAX_ACTIVE, field.roamSlots.length);
+      const obstacles = obstaclesFor(field, data);
+      for (let i = 0; i < count; i++) {
+        const slot = field.roamSlots[i];
+        const spec = i % 2 === 0 ? sheepA : sheepB;
+        const sprite = spriteFrom(textures, spec);
+        const rng = mulberry32(hashString(`roam-${field.id}-${i}`));
+        const heading = degToRad(slot.heading);
+        const base = Math.abs(sprite.scale.x);
+        const sheep: Sheep = {
+          sprite,
+          field,
+          obstacles,
+          x: slot.x,
+          y: slot.y,
+          heading,
+          target: heading,
+          speed: 15 + rng() * 6,
+          turn: (rng() - 0.5) * 0.45,
+          untilTurn: 1.2 + rng() * 2,
+          graze: rng() < 0.35 ? rng() * 1.2 : 0,
+          faceLeft: Math.cos(heading) < 0,
+          headOnLeft: spec.file === "sheep-1.png",
+          base,
+          phase: rng() * Math.PI * 2,
+          rng,
+        };
+        sprite.position.set(sheep.x, sheep.y);
+        sprite.zIndex = sheep.y;
+        props.addChild(sprite);
+        this.sheep.push(sheep);
+        this.draw(sheep, 0);
+      }
+    }
+  }
+
+  update(dt: number, time: number): void {
+    if (dt > 0) {
+      for (const sheep of this.sheep) this.step(sheep, dt);
+      this.separate(dt);
+    }
+    for (const sheep of this.sheep) this.draw(sheep, time);
+  }
+
+  apply(_toggles: Toggles): void {}
+
+  private step(sheep: Sheep, dt: number): void {
+    sheep.untilTurn -= dt;
+    if (sheep.untilTurn <= 0) {
+      sheep.turn = (sheep.rng() - 0.5) * 0.55;
+      sheep.untilTurn = 1.4 + sheep.rng() * 2.8;
+      if (sheep.rng() < 0.4) sheep.graze = 0.9 + sheep.rng() * 1.3;
+    }
+    sheep.target += sheep.turn * dt;
+
+    if (sheep.graze > 0) {
+      sheep.graze -= dt;
+    } else if (!this.aheadClear(sheep, sheep.target)) {
+      const flipped = this.findHeading(sheep);
+      if (flipped !== null) sheep.target = flipped;
+    }
+
+    sheep.heading = lerpAngle(sheep.heading, sheep.target, Math.min(1, dt * 1.6));
+
+    if (sheep.graze > 0) return;
+    const nx = sheep.x + Math.cos(sheep.heading) * sheep.speed * dt;
+    const ny = sheep.y + Math.sin(sheep.heading) * sheep.speed * dt;
+    if (bodyInside(nx, ny, BODY, sheep.field.polygon, sheep.obstacles)) {
+      sheep.x = nx;
+      sheep.y = ny;
+    } else {
+      sheep.target += Math.PI * 0.85;
+    }
+  }
+
+  private aheadClear(sheep: Sheep, heading: number): boolean {
+    const x = sheep.x + Math.cos(heading) * LOOK;
+    const y = sheep.y + Math.sin(heading) * LOOK;
+    return bodyInside(x, y, BODY * 0.65, sheep.field.polygon, sheep.obstacles);
+  }
+
+  private findHeading(sheep: Sheep): number | null {
+    let best: number | null = null;
+    let bestTurn = Infinity;
+    for (let i = 1; i <= 8; i++) {
+      for (const sign of [1, -1]) {
+        const heading = sheep.heading + sign * i * 0.45;
+        if (!this.aheadClear(sheep, heading)) continue;
+        const turn = Math.abs(Math.atan2(Math.sin(heading - sheep.heading), Math.cos(heading - sheep.heading)));
+        if (turn < bestTurn) {
+          bestTurn = turn;
+          best = heading;
+        }
+      }
+    }
+    return best;
+  }
+
+  private separate(dt: number): void {
+    for (let i = 0; i < this.sheep.length; i++) {
+      for (let j = i + 1; j < this.sheep.length; j++) {
+        const a = this.sheep[i];
+        const b = this.sheep[j];
+        if (a.field.id !== b.field.id) continue;
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist >= 34 || dist < 0.001) continue;
+        const push = ((34 - dist) / 34) * 22 * dt;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const ax = a.x + ux * push;
+        const ay = a.y + uy * push;
+        const bx = b.x - ux * push;
+        const by = b.y - uy * push;
+        if (bodyInside(ax, ay, BODY * 0.5, a.field.polygon, a.obstacles)) {
+          a.x = ax;
+          a.y = ay;
+        }
+        if (bodyInside(bx, by, BODY * 0.5, b.field.polygon, b.obstacles)) {
+          b.x = bx;
+          b.y = by;
+        }
+      }
+    }
+  }
+
+  private draw(sheep: Sheep, time: number): void {
+    const cos = Math.cos(sheep.heading);
+    if (cos > 0.22) sheep.faceLeft = false;
+    else if (cos < -0.22) sheep.faceLeft = true;
+    const breathe = 1 + Math.sin(time * 1.8 + sheep.phase) * 0.015;
+    const positive = sheep.headOnLeft ? sheep.faceLeft : !sheep.faceLeft;
+    const magnitude = sheep.base * breathe;
+    sheep.sprite.scale.set(positive ? magnitude : -magnitude, magnitude);
+    sheep.sprite.position.set(
+      sheep.x,
+      sheep.y + Math.sin(time * 1.5 + sheep.phase) * 1.3,
+    );
+    sheep.sprite.zIndex = sheep.y;
+  }
+}
+
+function obstaclesFor(field: FieldDef, data: SceneData): Obstacle[] {
+  const obstacles: Obstacle[] = [
+    {
+      kind: "ellipse",
+      c: field.pen.c,
+      rx: field.pen.rx + 8,
+      ry: field.pen.ry + 8,
+    },
+    { kind: "rect", rect: data.map.cottage.bbox, pad: 6 },
+  ];
+  const status = data.state.fields[field.id]?.status ?? [];
+  if (status.includes("mud") && field.mud) {
+    obstacles.push({ kind: "circle", c: field.mud, r: 36 });
+  }
+  if (status.includes("fox") && field.fox) {
+    obstacles.push({ kind: "circle", c: field.fox, r: 30 });
+  }
+  if (status.includes("farmer")) {
+    const occupied = field.roamSlots
+      .slice(0, Math.min(activeCount(field, data), MAX_ACTIVE))
+      .map((slot) => [slot.x, slot.y] as Point);
+    const crew = placeCrew(field, occupied);
+    obstacles.push({ kind: "circle", c: crew.farmer, r: 30 });
+    for (const dog of crew.dogs) obstacles.push({ kind: "circle", c: dog, r: 24 });
+  }
+  return obstacles;
+}
+
+function activeCount(field: FieldDef, data: SceneData): number {
+  return data.state.fields[field.id]?.active ?? 0;
+}

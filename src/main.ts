@@ -1,0 +1,42 @@
+import { Application } from "pixi.js";
+import { loadSceneData } from "./data/load";
+import { FarmScene } from "./scene/FarmScene";
+import "./style.css";
+import { mountOverlay } from "./ui/overlay";
+
+async function main(): Promise<void> {
+  const stage = document.querySelector<HTMLElement>("#stage");
+  const overlay = document.querySelector<HTMLElement>("#overlay");
+  if (!stage || !overlay) throw new Error("Aoire is missing its page shell");
+
+  const data = loadSceneData();
+  const app = new Application();
+  await app.init({
+    width: data.map.canvas[0],
+    height: data.map.canvas[1],
+    background: "#e6d5a8",
+    antialias: true,
+    autoDensity: true,
+    resolution: Math.min(window.devicePixelRatio || 1, 2),
+    preference: "webgl",
+  });
+  app.stage.eventMode = "none";
+  app.canvas.setAttribute("aria-label", "Aoire farm. Click a field to inspect it.");
+  stage.append(app.canvas);
+
+  const scene = new FarmScene(app, data);
+  await scene.load();
+  const fit = () => scene.layout(window.innerWidth, window.innerHeight);
+  fit();
+  window.addEventListener("resize", fit);
+  mountOverlay(overlay, scene);
+}
+
+main().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : "The farm could not start";
+  const note = document.createElement("p");
+  note.className = "boot-error";
+  note.textContent = message;
+  document.body.append(note);
+  console.error(error);
+});
