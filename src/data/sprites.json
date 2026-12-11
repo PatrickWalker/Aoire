@@ -1,0 +1,160 @@
+{
+  "_note": "Aoire painted felt sprites. Transparent PNG, straight alpha. display_width is the suggested on-screen width in pixels in the 1600x900 design frame of src/field-map.json (background farm-bg-v3-painted.jpg upscaled from 1280x720). scale = display_width / width. anchor is normalised [x, y].",
+  "design_frame": [
+    1600,
+    900
+  ],
+  "sprites": {
+    "sheep-1.png": {
+      "file": "sheep-1.png",
+      "width": 263,
+      "height": 142,
+      "role": "roaming sheep, head at left",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "display_width": 58,
+      "notes": "Flip horizontally to face right. Penned sheep: ~40 px wide.",
+      "scale": 0.2205
+    },
+    "sheep-2.png": {
+      "file": "sheep-2.png",
+      "width": 254,
+      "height": 144,
+      "role": "roaming sheep, head at right",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "display_width": 58,
+      "notes": "Flip horizontally to face left. Penned sheep: ~40 px wide.",
+      "scale": 0.2283
+    },
+    "fox.png": {
+      "file": "fox.png",
+      "width": 214,
+      "height": 188,
+      "role": "real-deadline fox, curled, seen from above",
+      "anchor": [
+        0.5,
+        0.55
+      ],
+      "display_width": 64,
+      "notes": "Place near the field edge/wall (field-5 fox point in field-map.json).",
+      "scale": 0.2991
+    },
+    "farmer.png": {
+      "file": "farmer.png",
+      "width": 244,
+      "height": 219,
+      "role": "farmer seen from above with straw hat and crook",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "display_width": 62,
+      "notes": "Shown in the field being worked, with 1-2 sheepdogs.",
+      "scale": 0.2541
+    },
+    "sheepdog.png": {
+      "file": "sheepdog.png",
+      "width": 130,
+      "height": 286,
+      "role": "border collie seen from above, head at top",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "display_width": 30,
+      "notes": "Width is across the body; sprite is tall. Rotate to face direction of travel.",
+      "scale": 0.2308
+    },
+    "mud-patch.png": {
+      "file": "mud-patch.png",
+      "width": 313,
+      "height": 256,
+      "role": "mud puddle for a stuck/blocked sheep",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "display_width": 100,
+      "notes": "Draw under the sheep; sit the sheep slightly above centre.",
+      "scale": 0.3195
+    },
+    "overgrowth.png": {
+      "file": "overgrowth.png",
+      "width": 372,
+      "height": 312,
+      "role": "overgrowth cluster (brambles, grass, gorse, thistle)",
+      "anchor": [
+        0.5,
+        0.6
+      ],
+      "display_width": 96,
+      "notes": "Scatter 2-3 per untended field with overgrowth-2, varied rotation/flip.",
+      "scale": 0.2581
+    },
+    "overgrowth-2.png": {
+      "file": "overgrowth-2.png",
+      "width": 346,
+      "height": 255,
+      "role": "second overgrowth cluster (bonus variant)",
+      "anchor": [
+        0.5,
+        0.6
+      ],
+      "display_width": 100,
+      "notes": "Variant of overgrowth for scattering.",
+      "scale": 0.289
+    },
+    "pen-stone.png": {
+      "file": "pen-stone.png",
+      "width": 339,
+      "height": 272,
+      "role": "dry-stone pen for field-6 (cottage field)",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "display_width": 108,
+      "notes": "Centre on field-6 pen centre [700,278] in the 1600x900 frame. Matches the painted pens.",
+      "scale": 0.3186
+    },
+    "fog-wisp-1.png": {
+      "file": "fog-wisp-1.png",
+      "width": 574,
+      "height": 249,
+      "role": "soft fog wisp, wispy fibre edges",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "display_width": 330,
+      "suggested_alpha": [
+        0.55,
+        0.85
+      ],
+      "notes": "Layer 2-4 copies at partial alpha, offset and slowly drift. Straight (non-premultiplied) alpha.",
+      "scale": 0.5749
+    },
+    "fog-wisp-2.png": {
+      "file": "fog-wisp-2.png",
+      "width": 593,
+      "height": 236,
+      "role": "soft fog wisp, wavy ribbon shape",
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "display_width": 340,
+      "suggested_alpha": [
+        0.55,
+        0.85
+      ],
+      "notes": "Layer with fog-wisp-1. Straight (non-premultiplied) alpha.",
+      "scale": 0.5734
+    }
+  }
+}
