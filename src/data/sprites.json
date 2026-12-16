@@ -87,26 +87,26 @@
       "file": "overgrowth.png",
       "width": 372,
       "height": 312,
-      "role": "overgrowth cluster (brambles, grass, gorse, thistle)",
+      "role": "longer grass tufts along a wall that is starting to slip",
       "anchor": [
         0.5,
         0.6
       ],
       "display_width": 96,
-      "notes": "Scatter 2-3 per untended field with overgrowth-2, varied rotation/flip.",
+      "notes": "Small copies sit on the inner edge of the wall while untended is between 0.2 and 0.5.",
       "scale": 0.2581
     },
     "overgrowth-2.png": {
       "file": "overgrowth-2.png",
       "width": 346,
       "height": 255,
-      "role": "second overgrowth cluster (bonus variant)",
+      "role": "bracken and gorse for an overgrown field",
       "anchor": [
         0.5,
         0.6
       ],
       "display_width": 100,
-      "notes": "Variant of overgrowth for scattering.",
+      "notes": "Larger copies step inward from the walls once untended is 0.6 or more.",
       "scale": 0.289
     },
     "pen-stone.png": {

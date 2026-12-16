@@ -1,6 +1,7 @@
 import type { FieldState } from "../data/types";
 import type { FarmScene } from "../scene/FarmScene";
-import { TOGGLE_KEYS } from "../scene/toggles";
+import { growthPreviewLabel, pastureLine, pastureStage } from "../scene/pasture";
+import { TOGGLE_KEYS, type ToggleKey } from "../scene/toggles";
 import { downloadCanvas } from "../export/capture";
 
 interface Inspected {
@@ -18,21 +19,8 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
   panel.hidden = true;
 
   for (const key of TOGGLE_KEYS) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "toggle";
-    const pressed = scene.toggleState[key];
-    button.setAttribute("aria-pressed", pressed ? "true" : "false");
-    const mark = document.createElement("span");
-    mark.className = "mark";
-    mark.setAttribute("aria-hidden", "true");
-    button.append(mark, document.createTextNode(key));
-    button.addEventListener("click", () => {
-      const next = button.getAttribute("aria-pressed") !== "true";
-      scene.setToggle(key, next);
-      button.setAttribute("aria-pressed", next ? "true" : "false");
-    });
-    panel.append(button);
+    panel.append(layerToggle(scene, key));
+    if (key === "fog") panel.append(growthToggle(scene));
   }
 
   const bar = document.createElement("div");
@@ -81,12 +69,13 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
   const heading = document.createElement("h2");
   const active = document.createElement("p");
   const penned = document.createElement("p");
+  const pasture = document.createElement("p");
   const status = document.createElement("p");
   const close = document.createElement("button");
   close.type = "button";
   close.className = "close";
   close.textContent = "Close";
-  card.append(eyebrow, heading, active, penned, status, close);
+  card.append(eyebrow, heading, active, penned, pasture, status, close);
 
   let inspected: Inspected | null = null;
 
@@ -129,7 +118,10 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     const shipped = state?.penned ?? 0;
     penned.textContent =
       shipped === 1 ? "1 penned this week" : `${shipped} penned this week`;
+    pasture.textContent = pastureLine(state);
     const flags = state?.status ?? [];
+    const quiet = flags.length === 0 && pastureStage(state?.untended ?? 0) === "kept";
+    status.hidden = flags.length === 0 && !quiet;
     status.textContent = flags.length > 0 ? flags.join(" · ") : "quiet";
     inspected = { id: field.id, name: field.name, centre: field.centre };
     card.hidden = false;
@@ -140,6 +132,49 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") clear();
   });
+}
+
+function layerToggle(scene: FarmScene, key: ToggleKey): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "toggle";
+  const pressed = scene.toggleState[key];
+  button.setAttribute("aria-pressed", pressed ? "true" : "false");
+  const mark = document.createElement("span");
+  mark.className = "mark";
+  mark.setAttribute("aria-hidden", "true");
+  button.append(mark, document.createTextNode(key));
+  button.addEventListener("click", () => {
+    const next = button.getAttribute("aria-pressed") !== "true";
+    scene.setToggle(key, next);
+    button.setAttribute("aria-pressed", next ? "true" : "false");
+  });
+  return button;
+}
+
+function growthToggle(scene: FarmScene): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "toggle";
+  button.title = "Preview kept, slipping, or overgrown pasture";
+  const mark = document.createElement("span");
+  mark.className = "mark";
+  mark.setAttribute("aria-hidden", "true");
+  const label = document.createTextNode("");
+  button.append(mark, label);
+
+  const paint = () => {
+    const preview = scene.pasturePreview;
+    label.textContent = growthPreviewLabel(preview);
+    const showing = preview !== "kept";
+    button.setAttribute("aria-pressed", showing ? "true" : "false");
+  };
+  paint();
+  button.addEventListener("click", () => {
+    scene.cycleGrowth();
+    paint();
+  });
+  return button;
 }
 
 async function exportFrame(

@@ -9,7 +9,9 @@ import { CounterLayer } from "./layers/counter";
 import { PensLayer } from "./layers/pens";
 import { RoamingLayer } from "./layers/roaming";
 import { SmokeLayer } from "./layers/smoke";
+import { GrowthLayer } from "./layers/growth";
 import { StatusLayer } from "./layers/status";
+import { type GrowthPreview, nextGrowthPreview } from "./pasture";
 import { loadTextures } from "./textures";
 import { defaultToggles, type ToggleKey, type Toggles } from "./toggles";
 
@@ -21,6 +23,8 @@ interface Updatable {
 export class FarmScene {
   readonly world = new Container();
   private toggles: Toggles;
+  private growthPreview: GrowthPreview = "written";
+  private growth: GrowthLayer | null = null;
   private time = 0;
   private readonly layers: Updatable[] = [];
   private ready = false;
@@ -37,6 +41,10 @@ export class FarmScene {
     return this.toggles;
   }
 
+  get pasturePreview(): GrowthPreview {
+    return this.growthPreview;
+  }
+
   async load(): Promise<void> {
     const textures = await loadTextures(this.data.sprites);
     const props = new Container();
@@ -48,6 +56,8 @@ export class FarmScene {
     const pens = new PensLayer(this.data, props, textures);
     const roaming = new RoamingLayer(this.data, props, textures);
     const status = new StatusLayer(this.data, props, textures);
+    const growth = new GrowthLayer(this.data, props, textures);
+    this.growth = growth;
     const smoke = new SmokeLayer(this.data.map);
     const counter = new CounterLayer(this.data);
 
@@ -59,7 +69,7 @@ export class FarmScene {
     this.world.addChild(counter.view);
     this.app.stage.addChild(this.world);
 
-    this.layers.push(backlog, pens, roaming, status);
+    this.layers.push(backlog, pens, roaming, status, growth);
     for (const layer of this.layers) layer.apply(this.toggles);
     backlog.update(0, 0);
     pens.update(0, 0);
@@ -87,6 +97,13 @@ export class FarmScene {
   setToggle(key: ToggleKey, on: boolean): void {
     this.toggles = { ...this.toggles, [key]: on };
     for (const layer of this.layers) layer.apply(this.toggles);
+  }
+
+  /** Step the pasture preview: as written, kept, slipping, overgrown. */
+  cycleGrowth(): GrowthPreview {
+    this.growthPreview = nextGrowthPreview(this.growthPreview);
+    this.growth?.show(this.growthPreview);
+    return this.growthPreview;
   }
 
   pick(x: number, y: number): FieldDef | null {
