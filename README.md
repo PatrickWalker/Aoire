@@ -1,2 +1,87 @@
 # Aoire
-To-do but make it calm 
+
+To-do, but make it calm.
+
+Aoire is a small farm for looking at work instead of a list. Each walled field is something you have taken on. Sheep still out grazing are active bets. Sheep in the stone pen shipped this week. The cottage is home, and the chimney is still lit.
+
+## On the hillside
+
+| On the farm | In the work |
+| --- | --- |
+| Sheep grazing in a field | Active bets, at most three in a field |
+| Sheep tucked in the stone pen | Shipped this week |
+| Fog sitting on a field | Unchecked |
+| Overgrowth | Untended |
+| A sheep standing in the mud | Blocked |
+| A fox by the wall | A real deadline |
+| The farmer and two sheepdogs | Active work |
+| Faint sheep on the open hill | The backlog, left uncounted |
+| The corner tag | How many are out, and how many were penned this week |
+
+The view keeps a 16:9 frame. Everything is placed in a 1600×900 design space. The painted background itself is 1280×720 and is scaled up to that frame.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+Open the local URL Vite prints. `npm run build` typechecks and writes `dist/`.
+
+## Layout
+
+```
+public/assets/          painted background and felt sprites
+src/data/               state, field map, sprite manifest, typed loaders
+src/scene/              PixiJS scene and one file per layer
+src/ui/                 the Aoire chip, field card, and export buttons
+src/export/             1600×900 capture and Spectra 6 dither
+```
+
+## State
+
+Edit `src/data/state-v3.json` and reload.
+
+```json
+{
+  "backlog": 17,
+  "fields": {
+    "1": { "active": 2, "penned": 3, "status": ["farmer"] }
+  }
+}
+```
+
+- `active` — roaming sheep in that field. The scene draws at most three, using the field's roam slots.
+- `penned` — sheep drawn inside the stone pen.
+- `status` — any of `farmer`, `fog`, `mud`, `overgrowth`, `fox`. A field may carry more than one. An empty list is a quiet field.
+- `backlog` — how many faint sheep sit on the open hill. They are not part of the corner count.
+
+The corner tag is computed from the state: the sum of `active` ("out") and the sum of `penned` ("penned this week").
+
+`src/data/field-map.json` holds the geometry in the same 1600×900 frame: each field polygon (a safe interior inside the walls), the pen ellipse, roam slots as `[x, y, headingDegrees]`, the cottage and chimney, the open hill and the rocks to avoid, and the corner reserved for the tag. Field 6's pen is not painted into the background, so the scene places `pen-stone.png` there. Sprite anchors and on-screen widths live in `src/data/sprites.json`.
+
+## Looking around
+
+The **Aoire** chip opens layer switches for fog, overgrowth, fox, mud, the farmer (and the dogs), the backlog, and motion. Closing a switch hides that layer. It does not change the state, or the count on the tag.
+
+Click a field to read its name, how many sheep are active, how many are penned, and its status. Click the field again, click open ground, or press Escape to put the card away.
+
+If the system asks for reduced motion, the hillside starts still. Motion in the chip starts it again.
+
+## Saving a picture
+
+**Save PNG** downloads the hillside at 1600×900. The chip, the card, and the buttons are HTML, so they are not in the frame.
+
+**E-ink** downloads an 800×450 PNG. The frame is scaled to half resolution, then Floyd–Steinberg dithered onto the six Spectra 6 inks:
+
+| Ink | Hex |
+| --- | --- |
+| Black | `#000000` |
+| White | `#ffffff` |
+| Yellow | `#ffff00` |
+| Red | `#ff0000` |
+| Blue | `#0000ff` |
+| Green | `#00ff00` |
+
+The nearest ink is chosen in OKLab, so the fields stay green and the paths stay yellow. The error itself spreads in sRGB, and each row runs the opposite direction of the one above it.
