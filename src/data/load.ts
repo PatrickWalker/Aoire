@@ -125,6 +125,7 @@ function parsePen(raw: unknown, label: string): PenSpot {
   }
   return {
     c: pair(record.c, `${label} pen centre`),
+    gate: pair(record.gate, `${label} pen gate`),
     rx,
     ry,
     drawnInBg: record.drawn_in_bg,
