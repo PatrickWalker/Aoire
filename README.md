@@ -58,7 +58,7 @@ Edit `src/data/state-v3.json` and reload.
 - `active` — roaming sheep in that field. The scene draws at most three, using the field's roam slots.
 - `penned` — sheep drawn inside the stone pen.
 - `untended` — from `0` to `1`. `0` is a bright, short meadow. Around `0.2`–`0.5` the grass dulls and longer tufts creep in along the walls. From `0.6` upward, brambles, bracken and gorse push inward from the walls. While `farmer` is in `status`, the field is drawn kept: work clears it back to tidy pasture, and the stored level stays put for when the work moves on.
-- `status` — any of `farmer`, `fog`, `mud`, `overgrowth`, `fox`. A field may carry more than one. An empty list is a quiet field.
+- `status` — any of `farmer`, `fog`, `mud`, `fox`. A field may carry more than one. An empty list is a quiet field. Older files may still say `overgrowth`; that is read as `untended` 0.85 when the field has no level of its own.
 - `backlog` — how many faint sheep sit on the open hill. They are not part of the corner count.
 
 The corner tag is computed from the state: the sum of `active` ("out") and the sum of `penned` ("penned this week").
