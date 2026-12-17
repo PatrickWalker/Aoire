@@ -17,6 +17,9 @@ const DULL_FELT = 0x7d8454;
 /** Quiets the thistle purple on wall tufts so they read as longer grass. */
 const TUFT_TINT = 0xc6d492;
 
+/** Darkens overgrown plants on e-ink, where they sink into the meadow dither. */
+const EINK_SHADE = 0x909090;
+
 interface Plant {
   sprite: Sprite;
   appear: number;
@@ -24,6 +27,7 @@ interface Plant {
   base: number;
   sign: number;
   gain: number;
+  tint: number;
   homeY: number;
   phase: number;
 }
@@ -32,6 +36,7 @@ interface Plot {
   state: FieldState;
   tint: Graphics;
   plants: Plant[];
+  level: number;
 }
 
 interface Spot {
@@ -133,7 +138,7 @@ export class GrowthLayer {
         );
       });
 
-      const plot: Plot = { state, tint, plants };
+      const plot: Plot = { state, tint, plants, level: 0 };
       this.paint(plot, visibleUntended(state, "written"));
       this.plots.push(plot);
     }
@@ -142,6 +147,20 @@ export class GrowthLayer {
   show(preview: GrowthPreview): void {
     for (const plot of this.plots) {
       this.paint(plot, visibleUntended(plot.state, preview));
+    }
+  }
+
+  /**
+   * For the e-ink capture, overgrown fields drop the olive wash and shade their
+   * plants, so the brambles stand out against a brighter meadow.
+   */
+  setEink(on: boolean): void {
+    for (const plot of this.plots) {
+      if (plot.level < OVERGROWN_AT) continue;
+      plot.tint.visible = !on;
+      for (const plant of plot.plants) {
+        plant.sprite.tint = on ? EINK_SHADE : plant.tint;
+      }
     }
   }
 
@@ -163,6 +182,7 @@ export class GrowthLayer {
   }
 
   private paint(plot: Plot, level: number): void {
+    plot.level = level;
     const dull = meadowDullness(level);
     plot.tint.alpha = dull;
     plot.tint.visible = dull > 0.01;
@@ -233,6 +253,7 @@ function plantFrom(
     base,
     sign,
     gain: 1,
+    tint: tint ?? 0xffffff,
     homeY: spot.y,
     phase: rng() * Math.PI * 2,
   };

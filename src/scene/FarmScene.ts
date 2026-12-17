@@ -1,5 +1,7 @@
 import { Application, Container } from "pixi.js";
+import { counterLabel } from "../data/load";
 import type { FieldDef, Point, SceneData } from "../data/types";
+import { stampBadge } from "../export/badge";
 import { capturePixels, pixelsToCanvas } from "../export/capture";
 import { floydSteinberg } from "../export/dither";
 import { polygonArea, pointInPolygon } from "./geometry";
@@ -25,6 +27,8 @@ export class FarmScene {
   private toggles: Toggles;
   private growthPreview: GrowthPreview = "written";
   private growth: GrowthLayer | null = null;
+  private backlog: BacklogLayer | null = null;
+  private counter: CounterLayer | null = null;
   private time = 0;
   private readonly layers: Updatable[] = [];
   private ready = false;
@@ -58,8 +62,10 @@ export class FarmScene {
     const status = new StatusLayer(this.data, props, textures);
     const growth = new GrowthLayer(this.data, props, textures);
     this.growth = growth;
+    this.backlog = backlog;
     const smoke = new SmokeLayer(this.data.map);
     const counter = new CounterLayer(this.data);
+    this.counter = counter;
 
     this.world.addChild(background.view);
     this.world.addChild(backlog.view);
@@ -148,8 +154,33 @@ export class FarmScene {
   async exportEink(): Promise<HTMLCanvasElement> {
     this.assertReady();
     const [width, height] = this.data.map.canvas;
-    const { pixels, width: w, height: h } = this.snapshot(width / 2, height / 2);
-    return pixelsToCanvas(floydSteinberg(pixels, w, h), w, h);
+    this.prepareForEink(true);
+    let frame: ReturnType<FarmScene["snapshot"]>;
+    try {
+      frame = this.snapshot(width / 2, height / 2);
+    } finally {
+      this.prepareForEink(false);
+    }
+    const { pixels, width: w, height: h } = frame;
+    const canvas = pixelsToCanvas(floydSteinberg(pixels, w, h), w, h);
+    const box = this.data.map.counter;
+    stampBadge(canvas, counterLabel(this.data.state), {
+      x: box.x / 2,
+      y: box.y / 2,
+      w: box.w / 2,
+      h: box.h / 2,
+    });
+    return canvas;
+  }
+
+  /**
+   * Adjusts the scene for the e-ink capture only. The tag is left out, to be
+   * stamped on after dithering, and faint details are made bolder.
+   */
+  private prepareForEink(on: boolean): void {
+    if (this.counter) this.counter.view.visible = !on;
+    this.backlog?.setEink(on);
+    this.growth?.setEink(on);
   }
 
   private snapshot(width: number, height: number) {

@@ -37,7 +37,7 @@ public/assets/          painted background and felt sprites
 src/data/               state, field map, sprite manifest, typed loaders
 src/scene/              PixiJS scene and one file per layer
 src/ui/                 the Aoire chip, field card, and export buttons
-src/export/             1600×900 capture and Spectra 6 dither
+src/export/             capture, Spectra 6 dither, and the e-ink tag
 ```
 
 ## State
@@ -77,7 +77,7 @@ If the system asks for reduced motion, the hillside starts still. Motion in the 
 
 **Save PNG** downloads the hillside at 1600×900. The chip, the card, and the buttons are HTML, so they are not in the frame.
 
-**E-ink** downloads an 800×450 PNG. The frame is scaled to half resolution, then Floyd–Steinberg dithered onto the six Spectra 6 inks:
+**E-ink** downloads an 800×450 PNG. The hillside is rendered at half resolution, then Floyd–Steinberg dithered onto the six Spectra 6 inks:
 
 | Ink | Hex |
 | --- | --- |
@@ -89,3 +89,5 @@ If the system asks for reduced motion, the hillside starts still. Motion in the 
 | Green | `#00ff00` |
 
 The nearest ink is chosen in OKLab, so the fields stay green and the paths stay yellow. The error itself spreads in sRGB, and each row runs the opposite direction of the one above it.
+
+The corner tag is left out of the dither and stamped on afterwards in pure black and white, so its text stays sharp. For this export only, the backlog sheep are drawn solid with a black rim, and overgrown fields (0.6 and up) lose the olive wash and get darker brambles. The screen and **Save PNG** are unaffected.
