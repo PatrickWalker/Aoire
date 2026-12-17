@@ -27,6 +27,8 @@ export interface FarmState {
 
 export interface PenSpot {
   c: Point;
+  /** Ground point at the front of the wall, where the wooden gate stands. */
+  gate: Point;
   rx: number;
   ry: number;
   /** Painted into the background already. Field 6 is the exception. */

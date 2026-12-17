@@ -210,6 +210,9 @@ function obstaclesFor(field: FieldDef, data: SceneData): Obstacle[] {
     obstacles.push({ kind: "circle", c: field.fox, r: 30 });
   }
   if (status.includes("farmer")) {
+    // The gate is swung out in front of the pen.
+    const [gateX, gateY] = field.pen.gate;
+    obstacles.push({ kind: "circle", c: [gateX - 28, gateY + 7], r: 13 });
     const occupied = field.roamSlots
       .slice(0, Math.min(activeCount(field, data), MAX_ACTIVE))
       .map((slot) => [slot.x, slot.y] as Point);

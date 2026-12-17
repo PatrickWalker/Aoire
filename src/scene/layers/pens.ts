@@ -13,7 +13,10 @@ interface Penned {
   homeY: number;
 }
 
-/** Stone pen for field 6, and the sheep already shipped this week. */
+/**
+ * Stone pen for field 6, a wooden gate on every pen, and the sheep already
+ * shipped this week. A gate stands open while its field is being worked.
+ */
 export class PensLayer {
   private readonly penned: Penned[] = [];
 
@@ -25,6 +28,8 @@ export class PensLayer {
     const penSpec = requireSpec(data.sprites, "pen-stone.png");
     const sheepA = requireSpec(data.sprites, "sheep-1.png");
     const sheepB = requireSpec(data.sprites, "sheep-2.png");
+    const gateClosed = requireSpec(data.sprites, "pen-gate-closed.png");
+    const gateOpen = requireSpec(data.sprites, "pen-gate-open.png");
 
     for (const field of data.map.fields) {
       if (!field.pen.drawnInBg) {
@@ -33,6 +38,13 @@ export class PensLayer {
         stone.zIndex = field.pen.c[1] - 36;
         props.addChild(stone);
       }
+
+      // Follows the state, not the farmer switch, like the sheep in the pen.
+      const worked = data.state.fields[field.id]?.status.includes("farmer");
+      const gate = spriteFrom(textures, worked ? gateOpen : gateClosed);
+      gate.position.set(field.pen.gate[0], field.pen.gate[1]);
+      gate.zIndex = field.pen.gate[1];
+      props.addChild(gate);
 
       const count = data.state.fields[field.id]?.penned ?? 0;
       const rng = mulberry32(hashString(`pen-${field.id}`));

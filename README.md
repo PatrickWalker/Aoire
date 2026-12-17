@@ -10,6 +10,7 @@ Aoire is a small farm for looking at work instead of a list. Each walled field i
 | --- | --- |
 | Sheep grazing in a field | Active bets, at most three in a field |
 | Sheep tucked in the stone pen | Shipped this week |
+| The pen gate swung open | The field is being worked right now |
 | Fog sitting on a field | Unchecked |
 | Overgrowth | Untended |
 | A sheep standing in the mud | Blocked |
@@ -54,12 +55,13 @@ Edit `src/data/state-v3.json` and reload.
 
 - `active` — roaming sheep in that field. The scene draws at most three, using the field's roam slots.
 - `penned` — sheep drawn inside the stone pen.
+- The pen gate is shut unless the field's status includes `farmer`. Hiding the farmer in the chip leaves the gate as it is.
 - `status` — any of `farmer`, `fog`, `mud`, `overgrowth`, `fox`. A field may carry more than one. An empty list is a quiet field.
 - `backlog` — how many faint sheep sit on the open hill. They are not part of the corner count.
 
 The corner tag is computed from the state: the sum of `active` ("out") and the sum of `penned` ("penned this week").
 
-`src/data/field-map.json` holds the geometry in the same 1600×900 frame: each field polygon (a safe interior inside the walls), the pen ellipse, roam slots as `[x, y, headingDegrees]`, the cottage and chimney, the open hill and the rocks to avoid, and the corner reserved for the tag. Field 6's pen is not painted into the background, so the scene places `pen-stone.png` there. Sprite anchors and on-screen widths live in `src/data/sprites.json`.
+`src/data/field-map.json` holds the geometry in the same 1600×900 frame: each field polygon (a safe interior inside the walls), the pen ellipse, the gate point at the front of each pen, roam slots as `[x, y, headingDegrees]`, the cottage and chimney, the open hill and the rocks to avoid, and the corner reserved for the tag. Field 6's pen is not painted into the background, so the scene places `pen-stone.png` there. Sprite anchors and on-screen widths live in `src/data/sprites.json`.
 
 ## Looking around
 
