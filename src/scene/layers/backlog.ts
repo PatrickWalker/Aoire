@@ -10,11 +10,15 @@ import {
 
 interface Dot {
   view: Graphics;
+  scale: number;
   x: number;
   y: number;
   phase: number;
   drift: number;
 }
+
+const FAINT_ALPHA = 0.78;
+const EINK_SCALE = 1.35;
 
 /** Faint, uncounted sheep along the open hill. */
 export class BacklogLayer {
@@ -30,14 +34,16 @@ export class BacklogLayer {
       const faceLeft = rng() > 0.5;
       const scale = 0.85 + rng() * 0.35;
       drawSheepDot(dot, faceLeft);
+      dot.label = faceLeft ? "left" : "right";
       dot.position.set(point[0], point[1]);
       dot.rotation = (rng() - 0.5) * 0.8;
       dot.scale.set(scale);
-      dot.alpha = 0.78;
+      dot.alpha = FAINT_ALPHA;
       dot.eventMode = "none";
       this.view.addChild(dot);
       this.dots.push({
         view: dot,
+        scale,
         x: point[0],
         y: point[1],
         phase: index * 0.7 + rng() * 2,
@@ -55,6 +61,21 @@ export class BacklogLayer {
     }
   }
 
+  /**
+   * At e-ink size the faint dots dither into speckle, so for that capture they
+   * are drawn solid, a little larger, with a black rim.
+   */
+  setEink(on: boolean): void {
+    for (const dot of this.dots) {
+      const faceLeft = dot.view.label === "left";
+      dot.view.clear();
+      if (on) drawEinkSheep(dot.view, faceLeft);
+      else drawSheepDot(dot.view, faceLeft);
+      dot.view.scale.set(on ? dot.scale * EINK_SCALE : dot.scale);
+      dot.view.alpha = on ? 1 : FAINT_ALPHA;
+    }
+  }
+
   apply(toggles: Toggles): void {
     this.view.visible = toggles.backlog;
   }
@@ -68,6 +89,16 @@ function drawSheepDot(g: Graphics, faceLeft: boolean): void {
   g.fill({ color: 0xf6f1e6 });
   g.ellipse(head, 0.2, 2.15, 1.75);
   g.fill({ color: 0x2e2b28 });
+}
+
+function drawEinkSheep(g: Graphics, faceLeft: boolean): void {
+  const head = faceLeft ? -5.6 : 5.6;
+  g.ellipse(0, 0, 8.4, 6);
+  g.fill({ color: 0x000000 });
+  g.ellipse(0, 0, 6.4, 4.1);
+  g.fill({ color: 0xffffff });
+  g.ellipse(head, 0.2, 2.9, 2.6);
+  g.fill({ color: 0x000000 });
 }
 
 function placeDots(
