@@ -122,7 +122,33 @@
       "notes": "Centre on field-6 pen centre [700,278] in the 1600x900 frame. Matches the painted pens.",
       "scale": 0.3186
     },
-    "fog-wisp-1.png": {
+    "pen-gate-closed.png": {
+   "file": "pen-gate-closed.png",
+   "width": 272,
+   "height": 208,
+   "role": "wooden felt gate, shut, in the front of a stone pen",
+   "anchor": [
+    0.588,
+    0.615
+   ],
+   "display_width": 68,
+   "notes": "Anchor sits on the pen's gate point. Same frame as pen-gate-open.png.",
+   "scale": 0.25
+  },
+  "pen-gate-open.png": {
+   "file": "pen-gate-open.png",
+   "width": 272,
+   "height": 208,
+   "role": "wooden felt gate, swung open while the field is being worked",
+   "anchor": [
+    0.588,
+    0.615
+   ],
+   "display_width": 68,
+   "notes": "Same frame and anchor as pen-gate-closed.png, so the two swap in place.",
+   "scale": 0.25
+  },
+  "fog-wisp-1.png": {
       "file": "fog-wisp-1.png",
       "width": 574,
       "height": 249,
