@@ -1,12 +1,4 @@
-export const TOGGLE_KEYS = [
-  "fog",
-  "overgrowth",
-  "fox",
-  "mud",
-  "farmer",
-  "backlog",
-  "motion",
-] as const;
+export const TOGGLE_KEYS = ["fog", "fox", "mud", "farmer", "backlog", "motion"] as const;
 
 export type ToggleKey = (typeof TOGGLE_KEYS)[number];
 
@@ -18,7 +10,6 @@ export function defaultToggles(): Toggles {
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   return {
     fog: true,
-    overgrowth: true,
     fox: true,
     mud: true,
     farmer: true,

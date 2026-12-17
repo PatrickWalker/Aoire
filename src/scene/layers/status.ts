@@ -1,13 +1,6 @@
 import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import type { FieldDef, Point, SceneData } from "../../data/types";
-import {
-  bodyInside,
-  hashString,
-  inEllipse,
-  mulberry32,
-  pointInPolygon,
-  type Obstacle,
-} from "../geometry";
+import { bodyInside, type Obstacle } from "../geometry";
 import { flockCentre, placeCrew } from "../placement";
 import { requireSpec, spriteFrom } from "../textures";
 import type { Toggles } from "../toggles";
@@ -50,7 +43,8 @@ interface MudSheep {
 
 /**
  * Field status, drawn only where the state asks for it:
- * fog, overgrowth, mud, fox, and the farmer with two sheepdogs.
+ * fog, mud, fox, and the farmer with two sheepdogs.
+ * Untended pasture is the growth layer.
  */
 export class StatusLayer {
   readonly fogView = new Container();
@@ -59,7 +53,6 @@ export class StatusLayer {
   private readonly crew: CrewMember[] = [];
   private readonly mudSheep: MudSheep[] = [];
   private readonly fogNodes: Container[] = [];
-  private readonly overgrowth: Sprite[] = [];
   private readonly mudPatches: Sprite[] = [];
   private readonly foxSprites: Sprite[] = [];
   private readonly crewSprites: Sprite[] = [];
@@ -74,8 +67,6 @@ export class StatusLayer {
     const dogSpec = requireSpec(data.sprites, "sheepdog.png");
     const mudSpec = requireSpec(data.sprites, "mud-patch.png");
     const sheepSpec = requireSpec(data.sprites, "sheep-2.png");
-    const growthA = requireSpec(data.sprites, "overgrowth.png");
-    const growthB = requireSpec(data.sprites, "overgrowth-2.png");
     const fogA = requireSpec(data.sprites, "fog-wisp-1.png");
     const fogB = requireSpec(data.sprites, "fog-wisp-2.png");
 
@@ -83,9 +74,6 @@ export class StatusLayer {
       const status = data.state.fields[field.id]?.status ?? [];
       if (status.includes("fog")) {
         this.addFog(field, textures, fogA.file, fogB.file, data);
-      }
-      if (status.includes("overgrowth")) {
-        this.addOvergrowth(field, props, textures, [growthA.file, growthB.file], data);
       }
       if (status.includes("mud")) {
         this.addMud(field, props, textures, mudSpec.file, sheepSpec.file, data);
@@ -138,7 +126,6 @@ export class StatusLayer {
 
   apply(toggles: Toggles): void {
     for (const node of this.fogNodes) node.visible = toggles.fog;
-    for (const sprite of this.overgrowth) sprite.visible = toggles.overgrowth;
     for (const sprite of this.mudPatches) sprite.visible = toggles.mud;
     for (const sheep of this.mudSheep) sheep.sprite.visible = toggles.mud;
     for (const sprite of this.foxSprites) sprite.visible = toggles.fox;
@@ -186,29 +173,6 @@ export class StatusLayer {
     }
     this.fogView.addChild(group);
     this.fogNodes.push(group);
-  }
-
-  private addOvergrowth(
-    field: FieldDef,
-    props: Container,
-    textures: Map<string, Texture>,
-    files: string[],
-    data: SceneData,
-  ): void {
-    const rng = mulberry32(hashString(`overgrowth-${field.id}`));
-    const spots = scatter(field, 3, rng);
-    spots.forEach((spot, index) => {
-      const spec = requireSpec(data.sprites, files[index % files.length]);
-      const sprite = spriteFrom(textures, spec);
-      const base = Math.abs(sprite.scale.x) * (0.88 + rng() * 0.22);
-      const flip = rng() > 0.5 ? -1 : 1;
-      sprite.scale.set(flip * base, base);
-      sprite.position.set(spot[0], spot[1]);
-      sprite.rotation = (rng() - 0.5) * 0.7;
-      sprite.zIndex = spot[1] - 6;
-      props.addChild(sprite);
-      this.overgrowth.push(sprite);
-    });
   }
 
   private addMud(
@@ -331,22 +295,6 @@ export class StatusLayer {
       dog.angle = next + Math.PI * 0.5;
     }
   }
-}
-
-function scatter(field: FieldDef, count: number, rng: () => number): Point[] {
-  const spots: Point[] = [];
-  const [cx, cy] = field.centre;
-  for (let attempt = 0; attempt < 80 && spots.length < count; attempt++) {
-    const angle = rng() * Math.PI * 2;
-    const radius = 36 + rng() * 88;
-    const x = cx + Math.cos(angle) * radius;
-    const y = cy + Math.sin(angle) * radius * 0.82;
-    if (!pointInPolygon(x, y, field.polygon)) continue;
-    if (inEllipse(x, y, field.pen.c, field.pen.rx + 20, field.pen.ry + 20)) continue;
-    if (spots.some((spot) => Math.hypot(spot[0] - x, spot[1] - y) < 52)) continue;
-    spots.push([x, y]);
-  }
-  return spots;
 }
 
 function lowestInterior(field: FieldDef): Point {

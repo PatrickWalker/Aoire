@@ -1,21 +1,20 @@
 /** A point in the 1600×900 design frame. */
 export type Point = readonly [number, number];
 
-export type FieldStatus = "farmer" | "fog" | "mud" | "overgrowth" | "fox";
+export type FieldStatus = "farmer" | "fog" | "mud" | "fox";
 
-export const FIELD_STATUSES: readonly FieldStatus[] = [
-  "farmer",
-  "fog",
-  "mud",
-  "overgrowth",
-  "fox",
-];
+export const FIELD_STATUSES: readonly FieldStatus[] = ["farmer", "fog", "mud", "fox"];
 
 export interface FieldState {
   /** Roaming sheep. The scene draws at most three. */
   active: number;
   /** Sheep shipped into the stone pen this week. */
   penned: number;
+  /**
+   * Neglect, from 0 (bright short meadow) to 1 (brambles in from the walls).
+   * While `status` includes `farmer`, the pasture is drawn kept.
+   */
+  untended: number;
   status: FieldStatus[];
 }
 

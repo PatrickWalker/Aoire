@@ -65,13 +65,23 @@ function parseFieldState(raw: unknown, label: string): FieldState {
   if (!Array.isArray(record.status)) {
     throw new Error(`${label}.status must be an array`);
   }
-  const status: FieldStatus[] = record.status.map((entry, index) => {
+  let untended: number | undefined;
+  if (record.untended != null) {
+    untended = unitInterval(record.untended, `${label}.untended`);
+  }
+  const status: FieldStatus[] = [];
+  record.status.forEach((entry, index) => {
+    if (entry === "overgrowth") {
+      // Older states used a binary flag. A missing level becomes plainly overgrown.
+      untended ??= 0.85;
+      return;
+    }
     if (typeof entry !== "string" || !STATUS_SET.has(entry)) {
       throw new Error(`${label}.status[${index}] is not a known status`);
     }
-    return entry as FieldStatus;
+    status.push(entry as FieldStatus);
   });
-  return { active, penned, status };
+  return { active, penned, untended: untended ?? 0, status };
 }
 
 function parseFieldMap(raw: unknown): FieldMap {
@@ -253,6 +263,14 @@ function finite(raw: unknown, label: string): number {
 function positive(raw: unknown, label: string): number {
   const value = finite(raw, label);
   if (value <= 0) throw new Error(`${label} must be greater than 0`);
+  return value;
+}
+
+function unitInterval(raw: unknown, label: string): number {
+  const value = finite(raw, label);
+  if (value < 0 || value > 1) {
+    throw new Error(`${label} must be from 0 to 1`);
+  }
   return value;
 }
 

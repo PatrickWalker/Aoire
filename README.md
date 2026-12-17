@@ -12,7 +12,7 @@ Aoire is a small farm for looking at work instead of a list. Each walled field i
 | Sheep tucked in the stone pen | Shipped this week |
 | The pen gate swung open | The field is being worked right now |
 | Fog sitting on a field | Unchecked |
-| Overgrowth | Untended |
+| Overgrowth | Untended. 0 is a bright meadow, then longer grass along the wall, then brambles |
 | A sheep standing in the mud | Blocked |
 | A fox by the wall | A real deadline |
 | The farmer and two sheepdogs | Active work |
@@ -48,14 +48,16 @@ Edit `src/data/state-v3.json` and reload.
 {
   "backlog": 17,
   "fields": {
-    "1": { "active": 2, "penned": 3, "status": ["farmer"] }
+    "1": { "active": 2, "penned": 3, "untended": 0.4, "status": ["farmer"] },
+    "3": { "active": 1, "penned": 3, "untended": 0.4, "status": ["mud"] },
+    "4": { "active": 2, "penned": 2, "untended": 0.9, "status": [] }
   }
 }
 ```
 
 - `active` — roaming sheep in that field. The scene draws at most three, using the field's roam slots.
 - `penned` — sheep drawn inside the stone pen.
-- The pen gate is shut unless the field's status includes `farmer`. Hiding the farmer in the chip leaves the gate as it is.
+- `untended` — from `0` to `1`. `0` is a bright, short meadow. Around `0.2`–`0.5` the grass dulls and longer tufts creep in along the walls. From `0.6` upward, brambles, bracken and gorse push inward from the walls. While `farmer` is in `status`, the field is drawn kept: work clears it back to tidy pasture, and the stored level stays put for when the work moves on.
 - `status` — any of `farmer`, `fog`, `mud`, `overgrowth`, `fox`. A field may carry more than one. An empty list is a quiet field.
 - `backlog` — how many faint sheep sit on the open hill. They are not part of the corner count.
 
@@ -65,9 +67,9 @@ The corner tag is computed from the state: the sum of `active` ("out") and the s
 
 ## Looking around
 
-The **Aoire** chip opens layer switches for fog, overgrowth, fox, mud, the farmer (and the dogs), the backlog, and motion. Closing a switch hides that layer. It does not change the state, or the count on the tag.
+The **Aoire** chip opens layer switches for fog, fox, mud, the farmer (and the dogs), the backlog, and motion. Closing a switch hides that layer. **Growth** sits with them and cycles `as written`, `kept`, `slipping`, and `overgrown`. As written follows each field's `untended` level. The other three preview that stage on every field. None of this changes the state, or the count on the tag.
 
-Click a field to read its name, how many sheep are active, how many are penned, and its status. Click the field again, click open ground, or press Escape to put the card away.
+Click a field to read its name, how many sheep are active, how many are penned, how untended it is, and its status. Click the field again, click open ground, or press Escape to put the card away.
 
 If the system asks for reduced motion, the hillside starts still. Motion in the chip starts it again.
 

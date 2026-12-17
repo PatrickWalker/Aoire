@@ -1,46 +1,42 @@
 {
- "_note": "Edit me, then run gen_v3.py. active = roaming sheep (<=3/field); penned = shipped sheep this week; status = layers shown for that field.",
- "backlog": 17,
- "fields": {
-  "1": {
-   "active": 2,
-   "penned": 3,
-   "status": [
-    "farmer"
-   ]
-  },
-  "2": {
-   "active": 1,
-   "penned": 3,
-   "status": [
-    "fog"
-   ]
-  },
-  "3": {
-   "active": 1,
-   "penned": 3,
-   "status": [
-    "mud"
-   ]
-  },
-  "4": {
-   "active": 2,
-   "penned": 2,
-   "status": [
-    "overgrowth"
-   ]
-  },
-  "5": {
-   "active": 1,
-   "penned": 2,
-   "status": [
-    "fox"
-   ]
-  },
-  "6": {
-   "active": 1,
-   "penned": 2,
-   "status": []
+  "_note": "active = roaming sheep (<=3/field); penned = shipped sheep this week; untended = 0 kept meadow to 1 overgrown; status = farmer, fog, mud, fox. A farmer in the field draws the pasture back to kept for as long as they are there.",
+  "backlog": 17,
+  "fields": {
+    "1": {
+      "active": 2,
+      "penned": 3,
+      "untended": 0.4,
+      "status": ["farmer"]
+    },
+    "2": {
+      "active": 1,
+      "penned": 3,
+      "untended": 0,
+      "status": ["fog"]
+    },
+    "3": {
+      "active": 1,
+      "penned": 3,
+      "untended": 0.4,
+      "status": ["mud"]
+    },
+    "4": {
+      "active": 2,
+      "penned": 2,
+      "untended": 0.9,
+      "status": []
+    },
+    "5": {
+      "active": 1,
+      "penned": 2,
+      "untended": 0,
+      "status": ["fox"]
+    },
+    "6": {
+      "active": 1,
+      "penned": 2,
+      "untended": 0,
+      "status": []
+    }
   }
- }
 }

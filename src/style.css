@@ -66,7 +66,7 @@ button:focus-visible {
 }
 
 .panel {
-  min-width: 168px;
+  min-width: 196px;
   padding: 6px;
   background: rgba(244, 239, 228, 0.94);
   border: 1px solid var(--paper-edge);
@@ -88,6 +88,7 @@ button:focus-visible {
   text-align: left;
   font-size: 14px;
   color: var(--ink-soft);
+  white-space: nowrap;
 }
 
 .toggle[aria-pressed="true"] {
