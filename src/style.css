@@ -114,6 +114,10 @@ button:focus-visible {
   gap: 6px;
 }
 
+.bar[hidden] {
+  display: none;
+}
+
 .bar button {
   padding: 7px 12px;
   background: rgba(244, 239, 228, 0.94);

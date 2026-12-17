@@ -1,44 +1,26 @@
 import { Container, RenderTexture, type Renderer } from "pixi.js";
 
-export interface CaptureSize {
-  designWidth: number;
-  designHeight: number;
-}
-
 /**
- * Renders the farm in design coordinates into an exact pixel buffer.
- * The on-screen scale is restored before the call returns, so the view
- * does not flicker and the controls (they live outside the canvas) stay off
- * the frame.
+ * Renders the stage, already posed for this size, into an exact pixel buffer.
+ * The controls live outside the canvas, so they stay off the frame.
  */
 export function capturePixels(
   renderer: Renderer,
-  world: Container,
+  stage: Container,
   width: number,
   height: number,
-  design: CaptureSize,
 ): { pixels: Uint8ClampedArray; width: number; height: number } {
   const texture = RenderTexture.create({
     width,
     height,
     resolution: 1,
   });
-  const previous = {
-    x: world.position.x,
-    y: world.position.y,
-    sx: world.scale.x,
-    sy: world.scale.y,
-  };
-  world.position.set(0, 0);
-  world.scale.set(width / design.designWidth, height / design.designHeight);
   renderer.render({
-    container: world,
+    container: stage,
     target: texture,
     clear: true,
     clearColor: "#e6d5a8",
   });
-  world.position.set(previous.x, previous.y);
-  world.scale.set(previous.sx, previous.sy);
 
   const extracted = renderer.extract.pixels({ target: texture, resolution: 1 });
   texture.destroy(true);

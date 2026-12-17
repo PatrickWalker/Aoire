@@ -21,7 +21,7 @@ async function main(): Promise<void> {
     preference: "webgl",
   });
   app.stage.eventMode = "none";
-  app.canvas.setAttribute("aria-label", "Aoire farm. Click a field to inspect it.");
+  app.canvas.setAttribute("aria-label", "Aoire farm. Click a field to look closer.");
   stage.append(app.canvas);
 
   const scene = new FarmScene(app, data);

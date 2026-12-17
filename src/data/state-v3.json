@@ -1,38 +1,44 @@
 {
-  "_note": "active = roaming sheep (<=3/field); penned = shipped sheep this week; untended = 0 kept meadow to 1 overgrown; status = farmer, fog, mud, fox. A farmer in the field draws the pasture back to kept for as long as they are there.",
+  "_note": "active = roaming sheep (<=3/field); penned = shipped sheep this week; untended = 0 kept meadow to 1 overgrown; status = farmer, fog, mud, fox; landmark = hawthorn, cairn, bench, reeds, standing-stone, pitch-markers. A farmer in the field draws the pasture back to kept for as long as they are there.",
   "backlog": 17,
   "fields": {
     "1": {
+      "landmark": "hawthorn",
       "active": 2,
       "penned": 3,
       "untended": 0.4,
       "status": ["farmer"]
     },
     "2": {
+      "landmark": "cairn",
       "active": 1,
       "penned": 3,
       "untended": 0,
       "status": ["fog"]
     },
     "3": {
+      "landmark": "reeds",
       "active": 1,
       "penned": 3,
       "untended": 0.4,
       "status": ["mud"]
     },
     "4": {
+      "landmark": "standing-stone",
       "active": 2,
       "penned": 2,
       "untended": 0.9,
       "status": []
     },
     "5": {
+      "landmark": "bench",
       "active": 1,
       "penned": 2,
       "untended": 0,
       "status": ["fox"]
     },
     "6": {
+      "landmark": "pitch-markers",
       "active": 1,
       "penned": 2,
       "untended": 0,
