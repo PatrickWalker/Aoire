@@ -5,7 +5,20 @@ export type FieldStatus = "farmer" | "fog" | "mud" | "fox";
 
 export const FIELD_STATUSES: readonly FieldStatus[] = ["farmer", "fog", "mud", "fox"];
 
+export const LANDMARK_KINDS = [
+  "hawthorn",
+  "cairn",
+  "bench",
+  "reeds",
+  "standing-stone",
+  "pitch-markers",
+] as const;
+
+export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
+
 export interface FieldState {
+  /** Prop that makes the field recognisable by sight. */
+  landmark?: LandmarkKind;
   /** Roaming sheep. The scene draws at most three. */
   active: number;
   /** Sheep shipped into the stone pen this week. */
@@ -49,6 +62,8 @@ export interface FieldDef {
   polygon: Point[];
   pen: PenSpot;
   roamSlots: RoamSlot[];
+  /** Ground point for the field's landmark, when it has one. */
+  landmark?: Point;
   mud?: Point;
   fox?: Point;
 }

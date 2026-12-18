@@ -1,3 +1,4 @@
+import { isLandmarkKind } from "../scene/landmarks";
 import fieldMapJson from "./field-map.json";
 import spriteJson from "./sprites.json";
 import stateJson from "./state-v3.json";
@@ -81,7 +82,14 @@ function parseFieldState(raw: unknown, label: string): FieldState {
     }
     status.push(entry as FieldStatus);
   });
-  return { active, penned, untended: untended ?? 0, status };
+  const state: FieldState = { active, penned, untended: untended ?? 0, status };
+  if (record.landmark != null) {
+    if (!isLandmarkKind(record.landmark)) {
+      throw new Error(`${label}.landmark is not a known landmark`);
+    }
+    state.landmark = record.landmark;
+  }
+  return state;
 }
 
 function parseFieldMap(raw: unknown): FieldMap {
@@ -121,6 +129,9 @@ function parseField(id: string, raw: unknown): FieldDef {
     pen: parsePen(record.pen, label),
     roamSlots: parseSlots(record.roam_slots, label),
   };
+  if (record.landmark != null) {
+    field.landmark = pair(record.landmark, `${label} landmark`);
+  }
   if (record.mud != null) field.mud = pair(record.mud, `${label} mud`);
   if (record.fox != null) field.fox = pair(record.fox, `${label} fox`);
   return field;

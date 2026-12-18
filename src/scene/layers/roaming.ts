@@ -8,6 +8,7 @@ import {
   mulberry32,
   type Obstacle,
 } from "../geometry";
+import { landmarkOf } from "../landmarks";
 import { placeCrew } from "../placement";
 import { requireSpec, spriteFrom } from "../textures";
 import type { Toggles } from "../toggles";
@@ -202,6 +203,8 @@ function obstaclesFor(field: FieldDef, data: SceneData): Obstacle[] {
     },
     { kind: "rect", rect: data.map.cottage.bbox, pad: 6 },
   ];
+  const landmark = landmarkOf(field, data);
+  if (landmark) obstacles.push(landmark.block);
   const status = data.state.fields[field.id]?.status ?? [];
   if (status.includes("mud") && field.mud) {
     obstacles.push({ kind: "circle", c: field.mud, r: 36 });
@@ -216,7 +219,7 @@ function obstaclesFor(field: FieldDef, data: SceneData): Obstacle[] {
     const occupied = field.roamSlots
       .slice(0, Math.min(activeCount(field, data), MAX_ACTIVE))
       .map((slot) => [slot.x, slot.y] as Point);
-    const crew = placeCrew(field, occupied);
+    const crew = placeCrew(field, occupied, landmark?.block);
     obstacles.push({ kind: "circle", c: crew.farmer, r: 30 });
     for (const dog of crew.dogs) obstacles.push({ kind: "circle", c: dog, r: 24 });
   }

@@ -1,9 +1,10 @@
 import { Application, Container } from "pixi.js";
 import { counterLabel } from "../data/load";
 import type { FieldDef, Point, SceneData } from "../data/types";
-import { stampBadge } from "../export/badge";
+import { stampBadge, stampNameBadge } from "../export/badge";
 import { capturePixels, pixelsToCanvas } from "../export/capture";
 import { floydSteinberg } from "../export/dither";
+import { Camera, fieldPose, overviewPose, type Pose } from "./camera";
 import { polygonArea, pointInPolygon } from "./geometry";
 import { BackgroundLayer } from "./layers/background";
 import { BacklogLayer } from "./layers/backlog";
@@ -12,6 +13,8 @@ import { PensLayer } from "./layers/pens";
 import { RoamingLayer } from "./layers/roaming";
 import { SmokeLayer } from "./layers/smoke";
 import { GrowthLayer } from "./layers/growth";
+import { LandmarksLayer } from "./layers/landmarks";
+import { type BadgeText, NameBadgeLayer } from "./layers/nameBadge";
 import { StatusLayer } from "./layers/status";
 import { type GrowthPreview, nextGrowthPreview } from "./pasture";
 import { loadTextures } from "./textures";
@@ -32,6 +35,9 @@ export class FarmScene {
   private time = 0;
   private readonly layers: Updatable[] = [];
   private ready = false;
+  private readonly camera: Camera;
+  private readonly badge = new NameBadgeLayer();
+  private focus: FieldDef | null = null;
 
   constructor(
     readonly app: Application,
@@ -39,10 +45,42 @@ export class FarmScene {
   ) {
     this.toggles = defaultToggles();
     this.world.eventMode = "none";
+    this.camera = new Camera(data.map.canvas);
   }
 
   get toggleState(): Toggles {
     return this.toggles;
+  }
+
+  /** The field in close-up, or null on the whole hillside. */
+  get focused(): FieldDef | null {
+    return this.focus;
+  }
+
+  /** Fields in reading order: the top row left to right, then the bottom. */
+  get tour(): FieldDef[] {
+    const middle = this.data.map.canvas[1] / 2;
+    const row = (field: FieldDef) => Number(field.centre[1] > middle);
+    return [...this.data.map.fields].sort(
+      (a, b) => row(a) - row(b) || a.centre[0] - b.centre[0],
+    );
+  }
+
+  badgeText(field: FieldDef): BadgeText {
+    const state = this.data.state.fields[field.id];
+    return {
+      name: field.name.charAt(0).toUpperCase() + field.name.slice(1),
+      counts: `${state?.active ?? 0} active · ${state?.penned ?? 0} penned`,
+    };
+  }
+
+  /** Move the camera onto one field, or back out with null. */
+  lookAt(field: FieldDef | null): void {
+    this.focus = field;
+    if (field) this.badge.write(this.badgeText(field));
+    const canvas = this.data.map.canvas;
+    this.camera.aim(field ? fieldPose(field, canvas) : overviewPose(canvas), !this.toggles.motion);
+    this.frame();
   }
 
   get pasturePreview(): GrowthPreview {
@@ -63,6 +101,7 @@ export class FarmScene {
     const growth = new GrowthLayer(this.data, props, textures);
     this.growth = growth;
     this.backlog = backlog;
+    new LandmarksLayer(this.data, props, textures);
     const smoke = new SmokeLayer(this.data.map);
     const counter = new CounterLayer(this.data);
     this.counter = counter;
@@ -73,7 +112,7 @@ export class FarmScene {
     this.world.addChild(status.fogView);
     this.world.addChild(smoke.view);
     this.world.addChild(counter.view);
-    this.app.stage.addChild(this.world);
+    this.app.stage.addChild(this.world, this.badge.view);
 
     this.layers.push(backlog, pens, roaming, status, growth);
     for (const layer of this.layers) layer.apply(this.toggles);
@@ -87,6 +126,10 @@ export class FarmScene {
       if (dt > 0) this.time += dt;
       for (const layer of this.layers) layer.update(dt, this.time);
       smoke.update(dt);
+      if (this.camera.moving) {
+        this.camera.update(ticker.deltaMS / 1000);
+        this.frame();
+      }
     });
     this.ready = true;
   }
@@ -96,8 +139,29 @@ export class FarmScene {
     const fittedW = Math.max(1, Math.round(Math.min(viewWidth, (viewHeight * designW) / designH)));
     const fittedH = Math.max(1, Math.round((fittedW * designH) / designW));
     this.app.renderer.resize(fittedW, fittedH);
-    this.world.position.set(0, 0);
-    this.world.scale.set(fittedW / designW, fittedH / designH);
+    this.frame();
+  }
+
+  /** Places the world for the camera, and the name tag over it. */
+  private frame(): void {
+    const width = this.app.screen.width;
+    this.pose(this.camera.pose, width);
+    // The tag keeps a readable size on small screens.
+    this.placeBadge(width, Math.max(width / this.data.map.canvas[0], 0.48));
+  }
+
+  private pose(pose: Pose, width: number): void {
+    const { scale, offset } = this.camera.transform(pose, width);
+    this.world.scale.set(scale);
+    this.world.position.set(offset[0], offset[1]);
+    // The hillside tally makes way for the field's own tag.
+    if (this.counter) this.counter.view.visible = !this.focus;
+  }
+
+  private placeBadge(width: number, scale: number): void {
+    this.badge.view.visible = this.focus !== null;
+    this.badge.view.position.set(width / 2, 0);
+    this.badge.view.scale.set(scale);
   }
 
   setToggle(key: ToggleKey, on: boolean): void {
@@ -128,19 +192,21 @@ export class FarmScene {
 
   designToClient(point: Point): { x: number; y: number } {
     const rect = this.app.canvas.getBoundingClientRect();
-    const [designW, designH] = this.data.map.canvas;
+    const { width, height } = this.app.screen;
+    const { scale, position } = this.world;
     return {
-      x: rect.left + (point[0] / designW) * rect.width,
-      y: rect.top + (point[1] / designH) * rect.height,
+      x: rect.left + ((point[0] * scale.x + position.x) / width) * rect.width,
+      y: rect.top + ((point[1] * scale.y + position.y) / height) * rect.height,
     };
   }
 
   clientToDesign(clientX: number, clientY: number): Point {
     const rect = this.app.canvas.getBoundingClientRect();
-    const [designW, designH] = this.data.map.canvas;
+    const { width, height } = this.app.screen;
+    const { scale, position } = this.world;
     return [
-      ((clientX - rect.left) / rect.width) * designW,
-      ((clientY - rect.top) / rect.height) * designH,
+      (((clientX - rect.left) / rect.width) * width - position.x) / scale.x,
+      (((clientY - rect.top) / rect.height) * height - position.y) / scale.y,
     ];
   }
 
@@ -154,15 +220,20 @@ export class FarmScene {
   async exportEink(): Promise<HTMLCanvasElement> {
     this.assertReady();
     const [width, height] = this.data.map.canvas;
+    const field = this.focus;
     this.prepareForEink(true);
     let frame: ReturnType<FarmScene["snapshot"]>;
     try {
-      frame = this.snapshot(width / 2, height / 2);
+      frame = this.snapshot(width / 2, height / 2, false);
     } finally {
       this.prepareForEink(false);
     }
     const { pixels, width: w, height: h } = frame;
     const canvas = pixelsToCanvas(floydSteinberg(pixels, w, h), w, h);
+    if (field) {
+      stampNameBadge(canvas, this.badgeText(field));
+      return canvas;
+    }
     const box = this.data.map.counter;
     stampBadge(canvas, counterLabel(this.data.state), {
       x: box.x / 2,
@@ -174,20 +245,27 @@ export class FarmScene {
   }
 
   /**
-   * Adjusts the scene for the e-ink capture only. The tag is left out, to be
-   * stamped on after dithering, and faint details are made bolder.
+   * Adjusts the scene for the e-ink capture only. Faint details are made
+   * bolder. The tags are left out, to be stamped on after dithering.
    */
   private prepareForEink(on: boolean): void {
-    if (this.counter) this.counter.view.visible = !on;
     this.backlog?.setEink(on);
     this.growth?.setEink(on);
   }
 
-  private snapshot(width: number, height: number) {
-    return capturePixels(this.app.renderer, this.world, width, height, {
-      designWidth: this.data.map.canvas[0],
-      designHeight: this.data.map.canvas[1],
-    });
+  /** Renders the active view at an exact size, then puts the screen back. */
+  private snapshot(width: number, height: number, tags = true) {
+    this.pose(this.camera.target, width);
+    this.placeBadge(width, width / this.data.map.canvas[0]);
+    if (!tags) {
+      this.badge.view.visible = false;
+      if (this.counter) this.counter.view.visible = false;
+    }
+    try {
+      return capturePixels(this.app.renderer, this.app.stage, width, height);
+    } finally {
+      this.frame();
+    }
   }
 
   private assertReady(): void {

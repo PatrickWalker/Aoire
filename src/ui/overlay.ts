@@ -1,4 +1,4 @@
-import type { FieldState } from "../data/types";
+import type { FieldDef, FieldState } from "../data/types";
 import type { FarmScene } from "../scene/FarmScene";
 import { growthPreviewLabel, pastureLine, pastureStage } from "../scene/pasture";
 import { TOGGLE_KEYS, type ToggleKey } from "../scene/toggles";
@@ -9,6 +9,10 @@ interface Inspected {
   name: string;
   centre: readonly [number, number];
 }
+
+const OVERVIEW_LABEL = "Aoire farm. Click a field to look closer.";
+const TAP_SLOP = 10;
+const SWIPE = 48;
 
 export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
   const controls = document.createElement("div");
@@ -58,8 +62,54 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     });
   });
 
+  // Close-up controls. The chip's switch opens it; these step and leave.
+  const nav = document.createElement("div");
+  nav.className = "bar";
+  nav.hidden = true;
+  nav.append(
+    navButton("‹ Prev", "Previous field", () => step(-1)),
+    navButton("Overview", "Back to the whole hillside", () => view(null)),
+    navButton("Next ›", "Next field", () => step(1)),
+  );
+
+  const closeUp = document.createElement("button");
+  closeUp.type = "button";
+  closeUp.className = "toggle";
+  closeUp.setAttribute("aria-pressed", "false");
+  const closeUpMark = document.createElement("span");
+  closeUpMark.className = "mark";
+  closeUpMark.setAttribute("aria-hidden", "true");
+  closeUp.append(closeUpMark, document.createTextNode("close-up"));
+  closeUp.addEventListener("click", () => view(scene.focused ? null : lastViewed));
+  panel.append(closeUp);
+
+  let lastViewed: FieldDef = scene.tour[0];
+
+  const view = (field: FieldDef | null) => {
+    clear();
+    if (field) lastViewed = field;
+    scene.lookAt(field);
+    nav.hidden = !field;
+    closeUp.setAttribute("aria-pressed", field ? "true" : "false");
+    const badge = field && scene.badgeText(field);
+    scene.app.canvas.setAttribute(
+      "aria-label",
+      badge
+        ? `Close-up of ${badge.name}: ${badge.counts}. Arrow keys step between fields.`
+        : OVERVIEW_LABEL,
+    );
+  };
+
+  const step = (by: number) => {
+    const current = scene.focused;
+    if (!current) return;
+    const tour = scene.tour;
+    const index = tour.findIndex((field) => field.id === current.id);
+    view(tour[(index + by + tour.length) % tour.length]);
+  };
+
   bar.append(chip, savePng, saveEink);
-  controls.append(panel, bar);
+  controls.append(panel, nav, bar);
 
   const card = document.createElement("aside");
   card.className = "card";
@@ -103,10 +153,41 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
 
   root.append(controls, card);
 
+  let press: { id: number; x: number; y: number } | null = null;
+
   scene.app.canvas.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    scene.app.canvas.setPointerCapture(event.pointerId);
+  });
+
+  scene.app.canvas.addEventListener("pointercancel", () => {
+    press = null;
+  });
+
+  scene.app.canvas.addEventListener("pointerup", (event) => {
+    if (!press || press.id !== event.pointerId) return;
+    const dx = event.clientX - press.x;
+    const dy = event.clientY - press.y;
+    press = null;
+    if (Math.hypot(dx, dy) > TAP_SLOP) {
+      // A sideways swipe steps through the fields, like turning a page.
+      if (Math.abs(dx) >= SWIPE && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+      return;
+    }
+
     const [x, y] = scene.clientToDesign(event.clientX, event.clientY);
     const field = scene.pick(x, y);
-    if (!field || inspected?.id === field.id) {
+    if (!field) {
+      clear();
+      return;
+    }
+    // A first tap moves in; a tap on the field in view opens its card.
+    if (scene.focused?.id !== field.id) {
+      view(field);
+      return;
+    }
+    if (inspected?.id === field.id) {
       clear();
       return;
     }
@@ -130,8 +211,26 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
 
   window.addEventListener("resize", placeCard);
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") clear();
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape") {
+      // The card goes first, then the close-up.
+      if (!card.hidden) clear();
+      else if (scene.focused) view(null);
+    } else if (scene.focused && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      event.preventDefault();
+      step(event.key === "ArrowLeft" ? -1 : 1);
+    }
   });
+}
+
+function navButton(text: string, title: string, run: () => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.title = title;
+  button.setAttribute("aria-label", title);
+  button.addEventListener("click", run);
+  return button;
 }
 
 function layerToggle(scene: FarmScene, key: ToggleKey): HTMLButtonElement {

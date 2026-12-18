@@ -1,5 +1,5 @@
 import type { FieldDef, Point } from "../data/types";
-import { inEllipse, pointInPolygon } from "./geometry";
+import { hitsObstacle, inEllipse, pointInPolygon, type Obstacle } from "./geometry";
 
 export function flockCentre(
   slots: readonly { x: number; y: number }[],
@@ -23,7 +23,13 @@ function clearOf(point: Point, others: readonly Point[], minimum: number): boole
   return others.every((other) => distance(point, other) >= minimum);
 }
 
-function candidates(field: FieldDef): Point[] {
+/** The landmark footprint, widened so nobody stands against it. */
+function crowds(point: Point, block: Obstacle | undefined): boolean {
+  if (!block || block.kind !== "ellipse") return false;
+  return hitsObstacle(point[0], point[1], { ...block, rx: block.rx + 22, ry: block.ry + 22 });
+}
+
+function candidates(field: FieldDef, block?: Obstacle): Point[] {
   const [cx, cy] = field.centre;
   const points: Point[] = [];
   for (let i = 0; i < 28; i++) {
@@ -33,6 +39,7 @@ function candidates(field: FieldDef): Point[] {
       const y = cy + Math.sin(angle) * radius * 0.8;
       if (!pointInPolygon(x, y, field.polygon)) continue;
       if (inEllipse(x, y, field.pen.c, field.pen.rx + 18, field.pen.ry + 18)) continue;
+      if (crowds([x, y], block)) continue;
       points.push([x, y]);
     }
   }
@@ -64,8 +71,9 @@ function centroid(points: readonly Point[]): Point {
 export function placeCrew(
   field: FieldDef,
   sheep: readonly Point[],
+  block?: Obstacle,
 ): { farmer: Point; dogs: Point[] } {
-  const spots = candidates(field);
+  const spots = candidates(field, block);
   const flock = sheep.length > 0 ? centroid(sheep) : field.centre;
   const open = openGround(field, sheep);
   const farmer =
@@ -97,6 +105,7 @@ export function placeCrew(
       continue;
     }
     if (!clearOf(point, [...sheep, farmer, ...dogs], 60)) continue;
+    if (crowds(point, block)) continue;
     dogs.push(point);
   }
 

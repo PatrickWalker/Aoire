@@ -8,6 +8,7 @@
  "fields": {
   "1": {
    "name": "top-left",
+   "landmark": [195, 314],
    "centre": [
     320,
     295
@@ -99,6 +100,7 @@
   },
   "2": {
    "name": "top-right",
+   "landmark": [1190, 290],
    "centre": [
     1290,
     335
@@ -190,6 +192,7 @@
   },
   "3": {
    "name": "bottom-left",
+   "landmark": [435, 590],
    "centre": [
     320,
     610
@@ -285,6 +288,7 @@
   },
   "4": {
    "name": "bottom-right",
+   "landmark": [1385, 700],
    "centre": [
     1280,
     650
@@ -376,6 +380,7 @@
   },
   "5": {
    "name": "bottom-middle",
+   "landmark": [895, 615],
    "centre": [
     780,
     650
@@ -467,6 +472,7 @@
   },
   "6": {
    "name": "top-middle (cottage field)",
+   "landmark": [924, 294],
    "centre": [
     810,
     300

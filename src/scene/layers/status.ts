@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import type { FieldDef, Point, SceneData } from "../../data/types";
 import { bodyInside, type Obstacle } from "../geometry";
+import { landmarkOf } from "../landmarks";
 import { flockCentre, placeCrew } from "../placement";
 import { requireSpec, spriteFrom } from "../textures";
 import type { Toggles } from "../toggles";
@@ -228,7 +229,8 @@ export class StatusLayer {
     const active = Math.min(data.state.fields[field.id]?.active ?? 0, 3);
     const sheep = field.roamSlots.slice(0, active).map((slot) => [slot.x, slot.y] as Point);
     const cluster = flockCentre(field.roamSlots, active);
-    const placed = placeCrew(field, sheep);
+    const landmark = landmarkOf(field, data);
+    const placed = placeCrew(field, sheep, landmark?.block);
     const obstacles: Obstacle[] = [
       {
         kind: "ellipse",
@@ -237,6 +239,7 @@ export class StatusLayer {
         ry: field.pen.ry + 6,
       },
     ];
+    if (landmark) obstacles.push(landmark.block);
 
     const farmer = spriteFrom(textures, requireSpec(data.sprites, farmerFile));
     farmer.position.set(placed.farmer[0], placed.farmer[1]);

@@ -7,6 +7,7 @@ import {
   visibleUntended,
   type GrowthPreview,
 } from "../pasture";
+import { landmarkOf } from "../landmarks";
 import { placeCrew } from "../placement";
 import { requireSpec, spriteFrom } from "../textures";
 import type { Toggles } from "../toggles";
@@ -266,11 +267,13 @@ function occupied(field: FieldDef, data: SceneData): Point[] {
   for (const slot of field.roamSlots.slice(0, active)) {
     points.push([slot.x, slot.y]);
   }
+  const landmark = landmarkOf(field, data);
+  if (landmark) points.push(landmark.block.c);
   if (state?.status.includes("mud") && field.mud) points.push(field.mud);
   if (state?.status.includes("fox") && field.fox) points.push(field.fox);
   if (state?.status.includes("farmer")) {
     const sheep = field.roamSlots.slice(0, active).map((slot) => [slot.x, slot.y] as Point);
-    const crew = placeCrew(field, sheep);
+    const crew = placeCrew(field, sheep, landmark?.block);
     points.push(crew.farmer, ...crew.dogs);
   }
   return points;
