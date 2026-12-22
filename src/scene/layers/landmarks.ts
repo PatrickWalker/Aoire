@@ -15,6 +15,7 @@ export class LandmarksLayer {
       const spec = data.sprites.sprites[landmarkFile(landmark.kind)];
       const view = spec ? spriteFrom(textures, spec) : draw(landmark.kind);
       view.position.set(landmark.at[0], landmark.at[1]);
+      view.scale.set(field.scale);
       view.zIndex = landmark.at[1];
       view.eventMode = "none";
       props.addChild(view);
@@ -53,7 +54,6 @@ const PAINTERS: Record<LandmarkKind, (g: Graphics) => void> = {
       [9, -46, 9, 0x5c7639],
     ];
     for (const [x, y, r, color] of tufts) g.circle(x, y, r).fill({ color });
-    // May blossom.
     for (const [x, y] of [[-14, -34], [-4, -46], [8, -38], [18, -44], [22, -32], [2, -30]]) {
       g.circle(x, y, 2.4).fill({ color: 0xf3ecdc });
     }

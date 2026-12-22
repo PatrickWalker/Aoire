@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import type { FieldDef, FieldState, Point, SceneData } from "../../data/types";
-import { hashString, inEllipse, inRect, mulberry32, pointInPolygon } from "../geometry";
+import { hashString, inEllipse, mulberry32, pointInPolygon } from "../geometry";
 import {
   OVERGROWN_AT,
   SLIP_AT,
@@ -9,14 +9,11 @@ import {
 } from "../pasture";
 import { landmarkOf } from "../landmarks";
 import { placeCrew } from "../placement";
-import { requireSpec, spriteFrom } from "../textures";
+import { fieldDisplayWidth, requireSpec, spriteFrom } from "../textures";
 import type { Toggles } from "../toggles";
 
 /** Multiply wash. Olive, so the meadow dulls without turning into mud. */
 const DULL_FELT = 0x7d8454;
-
-/** Quiets the thistle purple on wall tufts so they read as longer grass. */
-const TUFT_TINT = 0xc6d492;
 
 /** Darkens overgrown plants on e-ink, where they sink into the meadow dither. */
 const EINK_SHADE = 0x909090;
@@ -57,7 +54,7 @@ const KEPT_FIELD: FieldState = {
 /**
  * Untended pasture. A kept field stays the painted meadow. As the level
  * rises, the grass dulls and longer tufts creep in along the walls, then
- * bracken and gorse push inward. The centre, the pen, and the sheep stay open.
+ * brambles, bracken and gorse push inward.
  */
 export class GrowthLayer {
   private readonly plots: Plot[] = [];
@@ -67,15 +64,14 @@ export class GrowthLayer {
     props: Container,
     textures: Map<string, Texture>,
   ) {
-    const grass = requireSpec(data.sprites, "overgrowth.png");
-    const bramble = requireSpec(data.sprites, "overgrowth-2.png");
+    const tuft = requireSpec(data.sprites, "brambles-1.png");
+    const bramble = requireSpec(data.sprites, "brambles-2.png");
 
     for (const field of data.map.fields) {
       const state = data.state.fields[field.id] ?? KEPT_FIELD;
       const rng = mulberry32(hashString(`pasture-${field.id}`));
       const avoid = occupied(field, data);
       const taken: Point[] = [];
-      const cottage = data.map.cottage.bbox;
 
       const tint = new Graphics();
       tint.poly(field.polygon.flat());
@@ -88,53 +84,37 @@ export class GrowthLayer {
       props.addChild(tint);
 
       const plants: Plant[] = [];
-      const tufts = placeOnWalls(
-        field,
-        4,
-        () => 22 + rng() * 8,
-        0.5,
-        rng,
-        avoid,
-        34,
-        56,
-        taken,
-        72,
-        cottage,
-      );
+      const tufts = placeOnWalls(field, 3, () => 16 * field.scale, 0.5, rng, avoid, 28, taken, 48);
       tufts.forEach((spot, index) => {
-        const width = 46 + index * 5;
+        const width = fieldDisplayWidth(tuft, field.scale) * 0.42;
         const when = band(index, tufts.length, SLIP_AT, 0.22, 0.1);
-        plants.push(plantFrom(props, textures, grass.file, data, spot, width, when, rng, TUFT_TINT));
+        plants.push(plantFrom(props, textures, tuft.file, data, spot, width, when, rng));
       });
 
-      const thicketPeers: Point[] = [];
       const thicket = placeOnWalls(
         field,
         2,
-        (index) => 68 + index * 10,
+        (index) => (28 + index * 8) * field.scale,
         0.28,
         rng,
         [...avoid, ...tufts.map((spot) => [spot.x, spot.y] as Point)],
-        50,
-        48,
-        thicketPeers,
-        130,
-        cottage,
+        36,
+        taken,
+        70,
       );
       thicket.forEach((spot, index) => {
-        const width = index === 0 ? 128 : 108;
-        const file = index === 0 ? bramble.file : grass.file;
+        const spec = index === 0 ? bramble : tuft;
+        const width = fieldDisplayWidth(spec, field.scale) * (index === 0 ? 0.95 : 0.8);
         plants.push(
           plantFrom(
             props,
             textures,
-            file,
+            spec.file,
             data,
             spot,
             width,
             band(index, thicket.length, OVERGROWN_AT - 0.02, 0.16, 0.12),
             rng,
-            null,
           ),
         );
       });
@@ -151,10 +131,6 @@ export class GrowthLayer {
     }
   }
 
-  /**
-   * For the e-ink capture, overgrown fields drop the olive wash and shade their
-   * plants, so the brambles stand out against a brighter meadow.
-   */
   setEink(on: boolean): void {
     for (const plot of this.plots) {
       if (plot.level < OVERGROWN_AT) continue;
@@ -172,15 +148,13 @@ export class GrowthLayer {
         const breathe = 1 + Math.sin(time * 0.7 + plant.phase) * 0.012;
         const scale = plant.base * plant.gain * breathe;
         plant.sprite.scale.set(plant.sign * scale, scale);
-        plant.sprite.y = plant.homeY + Math.sin(time * 0.42 + plant.phase) * 0.8;
+        plant.sprite.y = plant.homeY + Math.sin(time * 0.42 + plant.phase) * 0.6;
         plant.sprite.zIndex = plant.homeY;
       }
     }
   }
 
-  apply(_toggles: Toggles): void {
-    // The growth control previews a stage. It is not a layer switch.
-  }
+  apply(_toggles: Toggles): void {}
 
   private paint(plot: Plot, level: number): void {
     plot.level = level;
@@ -233,13 +207,11 @@ function plantFrom(
   displayWidth: number,
   when: { appear: number; full: number },
   rng: () => number,
-  tint: number | null,
 ): Plant {
   const sprite = spriteFrom(textures, requireSpec(data.sprites, file), displayWidth);
   const base = Math.abs(sprite.scale.x);
   const sign = spot.flip ? -1 : 1;
   sprite.scale.set(sign * base, base);
-  if (tint != null) sprite.tint = tint;
   sprite.position.set(spot.x, spot.y);
   sprite.rotation = spot.rotation;
   sprite.zIndex = spot.y - 8;
@@ -254,7 +226,7 @@ function plantFrom(
     base,
     sign,
     gain: 1,
-    tint: tint ?? 0xffffff,
+    tint: 0xffffff,
     homeY: spot.y,
     phase: rng() * Math.PI * 2,
   };
@@ -269,13 +241,14 @@ function occupied(field: FieldDef, data: SceneData): Point[] {
   }
   const landmark = landmarkOf(field, data);
   if (landmark) points.push(landmark.block.c);
-  if (state?.status.includes("mud") && field.mud) points.push(field.mud);
-  if (state?.status.includes("fox") && field.fox) points.push(field.fox);
+  if (state?.status.includes("mud")) points.push(field.mud);
+  if (state?.status.includes("fox")) points.push(field.fox);
   if (state?.status.includes("farmer")) {
     const sheep = field.roamSlots.slice(0, active).map((slot) => [slot.x, slot.y] as Point);
-    const crew = placeCrew(field, sheep, landmark?.block);
-    points.push(crew.farmer, ...crew.dogs);
+    const crew = placeCrew(field, sheep);
+    points.push(crew.farmer, crew.dog);
   }
+  points.push(field.pen.c, field.sign);
   return points;
 }
 
@@ -286,11 +259,9 @@ function placeOnWalls(
   phase: number,
   rng: () => number,
   avoid: readonly Point[],
-  penPad: number,
   avoidGap: number,
   taken: Point[],
   peerGap: number,
-  cottage: readonly [number, number, number, number],
 ): Spot[] {
   const path = measureWall(field.polygon, field.centre);
   const spots: Spot[] = [];
@@ -301,17 +272,16 @@ function placeOnWalls(
       const jitter = (rng() - 0.5) * 0.06;
       const shift = ((attempt % 8) - 3.5) * 0.04;
       const distance = (base + jitter + shift) * path.total;
-      const inset = insetFor(index) + (attempt % 3) * 6;
+      const inset = insetFor(index) + (attempt % 3) * 5;
       const spot = path.inset(distance, inset);
       if (!spot) continue;
-      if (hitsPen(spot, field, penPad)) continue;
-      if (inRect(spot[0], spot[1], cottage, 16)) continue;
-      if (tooClose(spot, avoid, avoidGap)) continue;
-      if (tooClose(spot, taken, peerGap)) continue;
+      if (hitsPen(spot, field, 18 * field.scale)) continue;
+      if (tooClose(spot, avoid, avoidGap * field.scale)) continue;
+      if (tooClose(spot, taken, peerGap * field.scale)) continue;
       spots.push({
         x: spot[0],
         y: spot[1],
-        rotation: (rng() - 0.5) * 0.55,
+        rotation: (rng() - 0.5) * 0.2,
         flip: rng() > 0.45,
       });
       taken.push(spot);

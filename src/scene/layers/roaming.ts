@@ -10,12 +10,11 @@ import {
 } from "../geometry";
 import { landmarkOf } from "../landmarks";
 import { placeCrew } from "../placement";
-import { requireSpec, spriteFrom } from "../textures";
+import { fieldDisplayWidth, requireSpec, spriteFrom } from "../textures";
 import type { Toggles } from "../toggles";
 
 const MAX_ACTIVE = 3;
-const BODY = 16;
-const LOOK = 26;
+const LOOK = 22;
 
 interface Sheep {
   sprite: Sprite;
@@ -34,6 +33,7 @@ interface Sheep {
   base: number;
   phase: number;
   rng: () => number;
+  body: number;
 }
 
 /** Active bets: a few sheep grazing inside each field, never through the walls. */
@@ -50,12 +50,18 @@ export class RoamingLayer {
 
     for (const field of data.map.fields) {
       const state = data.state.fields[field.id];
-      const count = Math.min(state?.active ?? 0, MAX_ACTIVE, field.roamSlots.length);
+      const blocked = state?.status.includes("mud") ? 1 : 0;
+      const count = Math.min(
+        Math.max(0, (state?.active ?? 0) - blocked),
+        MAX_ACTIVE,
+        field.roamSlots.length,
+      );
       const obstacles = obstaclesFor(field, data);
+      const width = fieldDisplayWidth(sheepA, field.scale);
       for (let i = 0; i < count; i++) {
         const slot = field.roamSlots[i];
         const spec = i % 2 === 0 ? sheepA : sheepB;
-        const sprite = spriteFrom(textures, spec);
+        const sprite = spriteFrom(textures, spec, width);
         const rng = mulberry32(hashString(`roam-${field.id}-${i}`));
         const heading = degToRad(slot.heading);
         const base = Math.abs(sprite.scale.x);
@@ -67,15 +73,16 @@ export class RoamingLayer {
           y: slot.y,
           heading,
           target: heading,
-          speed: 15 + rng() * 6,
+          speed: (11 + rng() * 5) * field.scale,
           turn: (rng() - 0.5) * 0.45,
           untilTurn: 1.2 + rng() * 2,
           graze: rng() < 0.35 ? rng() * 1.2 : 0,
           faceLeft: Math.cos(heading) < 0,
-          headOnLeft: spec.file === "sheep-1.png",
+          headOnLeft: spec.file === "sheep-2.png",
           base,
           phase: rng() * Math.PI * 2,
           rng,
+          body: 12 * field.scale,
         };
         sprite.position.set(sheep.x, sheep.y);
         sprite.zIndex = sheep.y;
@@ -116,8 +123,8 @@ export class RoamingLayer {
 
     if (sheep.graze > 0) return;
     const nx = sheep.x + Math.cos(sheep.heading) * sheep.speed * dt;
-    const ny = sheep.y + Math.sin(sheep.heading) * sheep.speed * dt;
-    if (bodyInside(nx, ny, BODY, sheep.field.polygon, sheep.obstacles)) {
+    const ny = sheep.y + Math.sin(sheep.heading) * sheep.speed * dt * 0.42;
+    if (bodyInside(nx, ny, sheep.body, sheep.field.polygon, sheep.obstacles)) {
       sheep.x = nx;
       sheep.y = ny;
     } else {
@@ -126,9 +133,9 @@ export class RoamingLayer {
   }
 
   private aheadClear(sheep: Sheep, heading: number): boolean {
-    const x = sheep.x + Math.cos(heading) * LOOK;
-    const y = sheep.y + Math.sin(heading) * LOOK;
-    return bodyInside(x, y, BODY * 0.65, sheep.field.polygon, sheep.obstacles);
+    const x = sheep.x + Math.cos(heading) * LOOK * sheep.field.scale;
+    const y = sheep.y + Math.sin(heading) * LOOK * sheep.field.scale * 0.42;
+    return bodyInside(x, y, sheep.body * 0.65, sheep.field.polygon, sheep.obstacles);
   }
 
   private findHeading(sheep: Sheep): number | null {
@@ -157,19 +164,20 @@ export class RoamingLayer {
         const dx = a.x - b.x;
         const dy = a.y - b.y;
         const dist = Math.hypot(dx, dy);
-        if (dist >= 34 || dist < 0.001) continue;
-        const push = ((34 - dist) / 34) * 22 * dt;
+        const gap = 28 * a.field.scale;
+        if (dist >= gap || dist < 0.001) continue;
+        const push = ((gap - dist) / gap) * 18 * dt;
         const ux = dx / dist;
         const uy = dy / dist;
         const ax = a.x + ux * push;
         const ay = a.y + uy * push;
         const bx = b.x - ux * push;
         const by = b.y - uy * push;
-        if (bodyInside(ax, ay, BODY * 0.5, a.field.polygon, a.obstacles)) {
+        if (bodyInside(ax, ay, a.body * 0.5, a.field.polygon, a.obstacles)) {
           a.x = ax;
           a.y = ay;
         }
-        if (bodyInside(bx, by, BODY * 0.5, b.field.polygon, b.obstacles)) {
+        if (bodyInside(bx, by, b.body * 0.5, b.field.polygon, b.obstacles)) {
           b.x = bx;
           b.y = by;
         }
@@ -187,7 +195,7 @@ export class RoamingLayer {
     sheep.sprite.scale.set(positive ? magnitude : -magnitude, magnitude);
     sheep.sprite.position.set(
       sheep.x,
-      sheep.y + Math.sin(time * 1.5 + sheep.phase) * 1.3,
+      sheep.y + Math.sin(time * 1.5 + sheep.phase) * 0.8,
     );
     sheep.sprite.zIndex = sheep.y;
   }
@@ -201,27 +209,23 @@ function obstaclesFor(field: FieldDef, data: SceneData): Obstacle[] {
       rx: field.pen.rx + 8,
       ry: field.pen.ry + 8,
     },
-    { kind: "rect", rect: data.map.cottage.bbox, pad: 6 },
   ];
   const landmark = landmarkOf(field, data);
   if (landmark) obstacles.push(landmark.block);
   const status = data.state.fields[field.id]?.status ?? [];
-  if (status.includes("mud") && field.mud) {
-    obstacles.push({ kind: "circle", c: field.mud, r: 36 });
+  if (status.includes("mud")) {
+    obstacles.push({ kind: "circle", c: field.mud, r: 28 * field.scale });
   }
-  if (status.includes("fox") && field.fox) {
-    obstacles.push({ kind: "circle", c: field.fox, r: 30 });
+  if (status.includes("fox")) {
+    obstacles.push({ kind: "circle", c: field.fox, r: 22 * field.scale });
   }
   if (status.includes("farmer")) {
-    // The gate is swung out in front of the pen.
-    const [gateX, gateY] = field.pen.gate;
-    obstacles.push({ kind: "circle", c: [gateX - 28, gateY + 7], r: 13 });
     const occupied = field.roamSlots
       .slice(0, Math.min(activeCount(field, data), MAX_ACTIVE))
       .map((slot) => [slot.x, slot.y] as Point);
-    const crew = placeCrew(field, occupied, landmark?.block);
-    obstacles.push({ kind: "circle", c: crew.farmer, r: 30 });
-    for (const dog of crew.dogs) obstacles.push({ kind: "circle", c: dog, r: 24 });
+    const crew = placeCrew(field, occupied);
+    obstacles.push({ kind: "circle", c: crew.farmer, r: 22 * field.scale });
+    obstacles.push({ kind: "circle", c: crew.dog, r: 18 * field.scale });
   }
   return obstacles;
 }

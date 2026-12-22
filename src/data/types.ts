@@ -16,6 +16,8 @@ export const LANDMARK_KINDS = [
 
 export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
 
+export type FieldDepth = "far" | "mid" | "foreground";
+
 export interface FieldState {
   /** Prop that makes the field recognisable by sight. */
   landmark?: LandmarkKind;
@@ -43,8 +45,6 @@ export interface PenSpot {
   gate: Point;
   rx: number;
   ry: number;
-  /** Painted into the background already. Field 6 is the exception. */
-  drawnInBg: boolean;
 }
 
 export interface RoamSlot {
@@ -60,24 +60,25 @@ export interface FieldDef {
   centre: Point;
   /** Safe interior, inside the stone walls. */
   polygon: Point[];
+  bounds: readonly [number, number, number, number];
   pen: PenSpot;
   roamSlots: RoamSlot[];
   /** Ground point for the field's landmark, when it has one. */
   landmark?: Point;
-  mud?: Point;
-  fox?: Point;
-}
-
-export interface Cottage {
-  bbox: readonly [number, number, number, number];
-  centre: Point;
-  chimney: Point;
+  mud: Point;
+  fox: Point;
+  mist: Point;
+  sign: Point;
+  depth: FieldDepth;
+  /** Depth scale: far slopes ~0.55, mid ~0.7, foreground 1.0. */
+  scale: number;
 }
 
 export interface OpenHill {
   polygon: Point[];
-  /** Rectangles to keep clear, as [x0, y0, x1, y1]. */
-  excludeRects: ReadonlyArray<readonly [number, number, number, number]>;
+  scale: number;
+  alpha: number;
+  suggestedSheep: Point[];
 }
 
 export interface CounterBox {
@@ -89,10 +90,20 @@ export interface CounterBox {
 
 export interface FieldMap {
   canvas: readonly [number, number];
+  /** Scale from the 1280×720 panorama pixels into the design frame. */
+  sourceScale: number;
   fields: readonly FieldDef[];
-  cottage: Cottage;
   openHill: OpenHill;
   counter: CounterBox;
+  /** Top of the foreground fence, in design pixels. Sprites stay behind it. */
+  foregroundTop: number;
+}
+
+export interface TextArea {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export interface SpriteSpec {
@@ -101,7 +112,9 @@ export interface SpriteSpec {
   height: number;
   anchor: readonly [number, number];
   displayWidth: number;
+  baseScale: number;
   role: string;
+  textArea?: TextArea;
 }
 
 export interface SpriteManifest {

@@ -1,5 +1,6 @@
 import type { FieldDef, FieldState } from "../data/types";
 import type { FarmScene } from "../scene/FarmScene";
+
 import { growthPreviewLabel, pastureLine, pastureStage } from "../scene/pasture";
 import { TOGGLE_KEYS, type ToggleKey } from "../scene/toggles";
 import { downloadCanvas } from "../export/capture";
@@ -10,7 +11,7 @@ interface Inspected {
   centre: readonly [number, number];
 }
 
-const OVERVIEW_LABEL = "Aoire farm. Click a field to look closer.";
+const WINDOW_LABEL = "Aoire hillside. Click a field to step out into it.";
 const TAP_SLOP = 10;
 const SWIPE = 48;
 
@@ -62,13 +63,18 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     });
   });
 
-  // Close-up controls. The chip's switch opens it; these step and leave.
+  const evening = document.createElement("button");
+  evening.type = "button";
+  evening.textContent = "Evening round";
+  evening.title = "Step out into the first pasture";
+  evening.addEventListener("click", () => view(scene.tour[0]));
+
   const nav = document.createElement("div");
   nav.className = "bar";
   nav.hidden = true;
   nav.append(
     navButton("‹ Prev", "Previous field", () => step(-1)),
-    navButton("Overview", "Back to the whole hillside", () => view(null)),
+    navButton("To the window", "Back to the window view", () => view(null)),
     navButton("Next ›", "Next field", () => step(1)),
   );
 
@@ -79,7 +85,7 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
   const closeUpMark = document.createElement("span");
   closeUpMark.className = "mark";
   closeUpMark.setAttribute("aria-hidden", "true");
-  closeUp.append(closeUpMark, document.createTextNode("close-up"));
+  closeUp.append(closeUpMark, document.createTextNode("out in the field"));
   closeUp.addEventListener("click", () => view(scene.focused ? null : lastViewed));
   panel.append(closeUp);
 
@@ -95,8 +101,8 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     scene.app.canvas.setAttribute(
       "aria-label",
       badge
-        ? `Close-up of ${badge.name}: ${badge.counts}. Arrow keys step between fields.`
-        : OVERVIEW_LABEL,
+        ? `Out in the field, ${badge.name}: ${badge.counts}. Arrow keys step between fields.`
+        : WINDOW_LABEL,
     );
   };
 
@@ -108,7 +114,7 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     view(tour[(index + by + tour.length) % tour.length]);
   };
 
-  bar.append(chip, savePng, saveEink);
+  bar.append(chip, evening, savePng, saveEink);
   controls.append(panel, nav, bar);
 
   const card = document.createElement("aside");
@@ -153,26 +159,74 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
 
   root.append(controls, card);
 
-  let press: { id: number; x: number; y: number } | null = null;
+  let press: { id: number; x: number; y: number; lastX: number; lastY: number; dragged: boolean } | null = null;
+  const pointers = new Map<number, { x: number; y: number }>();
+  let pinch: { distance: number } | null = null;
 
   scene.app.canvas.addEventListener("pointerdown", (event) => {
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinch = { distance: Math.hypot(a.x - b.x, a.y - b.y) };
+      press = null;
+      return;
+    }
     if (!event.isPrimary || event.button !== 0) return;
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    press = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      dragged: false,
+    };
     scene.app.canvas.setPointerCapture(event.pointerId);
   });
 
-  scene.app.canvas.addEventListener("pointercancel", () => {
+  scene.app.canvas.addEventListener("pointermove", (event) => {
+    if (pointers.has(event.pointerId)) {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch.distance > 0) {
+        scene.zoomAt(distance / pinch.distance, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      }
+      pinch.distance = distance;
+      return;
+    }
+    if (!press || press.id !== event.pointerId) return;
+    const dx = event.clientX - press.x;
+    const dy = event.clientY - press.y;
+    if (!press.dragged && Math.hypot(dx, dy) <= TAP_SLOP) return;
+    press.dragged = true;
+    scene.pan(event.clientX - press.lastX, event.clientY - press.lastY);
+    press.lastX = event.clientX;
+    press.lastY = event.clientY;
+  });
+
+  const endPointer = (event: PointerEvent) => {
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinch = null;
+  };
+
+  scene.app.canvas.addEventListener("pointercancel", (event) => {
+    endPointer(event);
     press = null;
   });
 
   scene.app.canvas.addEventListener("pointerup", (event) => {
+    endPointer(event);
     if (!press || press.id !== event.pointerId) return;
     const dx = event.clientX - press.x;
     const dy = event.clientY - press.y;
+    const dragged = press.dragged;
     press = null;
-    if (Math.hypot(dx, dy) > TAP_SLOP) {
-      // A sideways swipe steps through the fields, like turning a page.
-      if (Math.abs(dx) >= SWIPE && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+    if (dragged || Math.hypot(dx, dy) > TAP_SLOP) {
+      if (!scene.focused && Math.abs(dx) >= SWIPE && Math.abs(dx) > Math.abs(dy) && Math.hypot(dx, dy) < 80) {
+        // A short sideways flick still counts as looking, not a field tap.
+      }
       return;
     }
 
@@ -182,7 +236,6 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
       clear();
       return;
     }
-    // A first tap moves in; a tap on the field in view opens its card.
     if (scene.focused?.id !== field.id) {
       view(field);
       return;
@@ -192,7 +245,7 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
       return;
     }
     const state: FieldState | undefined = scene.data.state.fields[field.id];
-    eyebrow.textContent = `Field ${field.id}`;
+    eyebrow.textContent = field.id;
     heading.textContent = field.name;
     const sheep = state?.active ?? 0;
     active.textContent = sheep === 1 ? "1 active sheep" : `${sheep} active sheep`;
@@ -209,11 +262,20 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     placeCard();
   });
 
+  scene.app.canvas.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+      const factor = event.deltaY < 0 ? 1.08 : 1 / 1.08;
+      scene.zoomAt(factor, event.clientX, event.clientY);
+    },
+    { passive: false },
+  );
+
   window.addEventListener("resize", placeCard);
   window.addEventListener("keydown", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "Escape") {
-      // The card goes first, then the close-up.
       if (!card.hidden) clear();
       else if (scene.focused) view(null);
     } else if (scene.focused && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
@@ -242,7 +304,7 @@ function layerToggle(scene: FarmScene, key: ToggleKey): HTMLButtonElement {
   const mark = document.createElement("span");
   mark.className = "mark";
   mark.setAttribute("aria-hidden", "true");
-  button.append(mark, document.createTextNode(key));
+  button.append(mark, document.createTextNode(key === "fog" ? "mist" : key));
   button.addEventListener("click", () => {
     const next = button.getAttribute("aria-pressed") !== "true";
     scene.setToggle(key, next);
