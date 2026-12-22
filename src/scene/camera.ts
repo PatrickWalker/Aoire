@@ -7,38 +7,40 @@ export interface Pose {
   zoom: number;
 }
 
-const MARGIN = 1.3;
-/** Past this the painted background turns soft. */
-const MAX_ZOOM = 2.7;
+const MARGIN = 1.22;
+/** Close-up of a far slope needs more zoom than the old top-down fields. */
+const MAX_ZOOM = 4.6;
+const MIN_ZOOM = 1;
+const OVERVIEW_MAX_ZOOM = 2.35;
 const SECONDS = 0.8;
 
 export function overviewPose(canvas: readonly [number, number]): Pose {
   return { x: canvas[0] / 2, y: canvas[1] / 2, zoom: 1 };
 }
 
-/** Frames one field, leaving headroom at the top for its name tag. */
+/** Frames one pasture closely, with a little hillside around it. */
 export function fieldPose(field: FieldDef, canvas: readonly [number, number]): Pose {
-  const xs = field.polygon.map((point) => point[0]);
-  const ys = field.polygon.map((point) => point[1]);
-  const [minX, maxX] = [Math.min(...xs), Math.max(...xs)];
-  const [minY, maxY] = [Math.min(...ys), Math.max(...ys)];
+  const [minX, minY, maxX, maxY] = field.bounds;
   const zoom = Math.min(
     MAX_ZOOM,
     canvas[0] / ((maxX - minX) * MARGIN),
     canvas[1] / ((maxY - minY) * MARGIN),
   );
-  const headroom = (canvas[1] / zoom) * 0.06;
-  return clampPose({ x: (minX + maxX) / 2, y: (minY + maxY) / 2 - headroom, zoom }, canvas);
+  return clampPose(
+    { x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom: Math.max(1.35, zoom) },
+    canvas,
+  );
 }
 
 /** Keeps the frame on the painted picture. */
-function clampPose(pose: Pose, canvas: readonly [number, number]): Pose {
-  const halfW = canvas[0] / pose.zoom / 2;
-  const halfH = canvas[1] / pose.zoom / 2;
+export function clampPose(pose: Pose, canvas: readonly [number, number]): Pose {
+  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, pose.zoom));
+  const halfW = canvas[0] / zoom / 2;
+  const halfH = canvas[1] / zoom / 2;
   return {
     x: Math.min(canvas[0] - halfW, Math.max(halfW, pose.x)),
     y: Math.min(canvas[1] - halfH, Math.max(halfH, pose.y)),
-    zoom: pose.zoom,
+    zoom,
   };
 }
 
@@ -68,9 +70,40 @@ export class Camera {
 
   aim(pose: Pose, instant: boolean): void {
     this.from = this.current;
-    this.to = pose;
+    this.to = clampPose(pose, this.canvas);
     this.progress = instant ? 1 : 0;
-    if (instant) this.current = pose;
+    if (instant) this.current = this.to;
+  }
+
+  /** Drag the window view. `dx`/`dy` are design pixels. */
+  pan(dx: number, dy: number, closeUp: boolean): void {
+    const maxZoom = closeUp ? MAX_ZOOM : OVERVIEW_MAX_ZOOM;
+    const next = clampPose(
+      {
+        x: this.current.x - dx,
+        y: this.current.y - dy,
+        zoom: Math.min(maxZoom, this.current.zoom),
+      },
+      this.canvas,
+    );
+    this.from = this.to = this.current = next;
+    this.progress = 1;
+  }
+
+  /** Zoom around a design point. Overview stays gentle; close-up can go closer. */
+  zoomAt(factor: number, at: Point, closeUp: boolean): void {
+    const maxZoom = closeUp ? MAX_ZOOM : OVERVIEW_MAX_ZOOM;
+    const zoom = Math.min(maxZoom, Math.max(MIN_ZOOM, this.current.zoom * factor));
+    const next = clampPose(
+      {
+        x: at[0] + (this.current.x - at[0]) * (this.current.zoom / zoom),
+        y: at[1] + (this.current.y - at[1]) * (this.current.zoom / zoom),
+        zoom,
+      },
+      this.canvas,
+    );
+    this.from = this.to = this.current = next;
+    this.progress = 1;
   }
 
   update(seconds: number): void {

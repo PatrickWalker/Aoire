@@ -1,13 +1,14 @@
 import { isLandmarkKind } from "../scene/landmarks";
+import { pointInPolygon } from "../scene/geometry";
 import fieldMapJson from "./field-map.json";
 import spriteJson from "./sprites.json";
 import stateJson from "./state-v3.json";
 import {
   FIELD_STATUSES,
   type CounterBox,
-  type Cottage,
   type FarmState,
   type FieldDef,
+  type FieldDepth,
   type FieldMap,
   type FieldState,
   type FieldStatus,
@@ -18,9 +19,13 @@ import {
   type SceneData,
   type SpriteManifest,
   type SpriteSpec,
+  type TextArea,
 } from "./types";
 
 const STATUS_SET = new Set<string>(FIELD_STATUSES);
+const DESIGN: readonly [number, number] = [1600, 900];
+const SOURCE: readonly [number, number] = [1280, 720];
+const SOURCE_SCALE = DESIGN[0] / SOURCE[0];
 
 export function loadSceneData(): SceneData {
   const map = parseFieldMap(fieldMapJson);
@@ -73,7 +78,6 @@ function parseFieldState(raw: unknown, label: string): FieldState {
   const status: FieldStatus[] = [];
   record.status.forEach((entry, index) => {
     if (entry === "overgrowth") {
-      // Older states used a binary flag. A missing level becomes plainly overgrown.
       untended ??= 0.85;
       return;
     }
@@ -94,126 +98,106 @@ function parseFieldState(raw: unknown, label: string): FieldState {
 
 function parseFieldMap(raw: unknown): FieldMap {
   const record = asRecord(raw, "field map");
-  const canvas = pair(record.canvas, "field map canvas");
-  if (canvas[0] < 2 || canvas[1] < 2) {
-    throw new Error("field map canvas must be at least 2×2");
+  const size = asRecord(record.size, "field map size");
+  const width = positive(size.width, "field map size.width");
+  const height = positive(size.height, "field map size.height");
+  if (width !== SOURCE[0] || height !== SOURCE[1]) {
+    throw new Error("field map size must be 1280×720");
   }
-  const fieldsRaw = asRecord(record.fields, "field map fields");
-  const fields = Object.entries(fieldsRaw).map(([id, value]) =>
-    parseField(id, value),
-  );
-  if (fields.length === 0) {
+  if (!Array.isArray(record.fields) || record.fields.length === 0) {
     throw new Error("field map has no fields");
   }
+  const fields = record.fields.map((entry, index) => parseField(entry, index));
+  const frame = record.foregroundFrame
+    ? asRecord(record.foregroundFrame, "foreground frame")
+    : { topEdgeY: 600 };
   return {
-    canvas,
+    canvas: DESIGN,
+    sourceScale: SOURCE_SCALE,
     fields,
-    cottage: parseCottage(record.cottage),
-    openHill: parseOpenHill(record.open_hill),
-    counter: parseCounter(record.counter),
+    openHill: parseOpenHill(record.openHill),
+    counter: {
+      x: 1236,
+      y: 18,
+      w: 334,
+      h: 66,
+    } satisfies CounterBox,
+    foregroundTop: finite(frame.topEdgeY, "foreground top") * SOURCE_SCALE,
   };
 }
 
-function parseField(id: string, raw: unknown): FieldDef {
-  const label = `field ${id}`;
-  const record = asRecord(raw, label);
+function parseField(raw: unknown, index: number): FieldDef {
+  const record = asRecord(raw, `field ${index}`);
+  const id = typeof record.id === "string" ? record.id : "";
   const name = typeof record.name === "string" ? record.name : "";
-  if (!name) throw new Error(`${label} needs a name`);
-  const polygon = polygonOf(record.polygon, `${label} polygon`);
-  if (polygon.length < 3) throw new Error(`${label} polygon needs at least 3 points`);
+  if (!id) throw new Error(`field ${index} needs an id`);
+  if (!name) throw new Error(`field ${id} needs a name`);
+  const polygon = polygonOf(record.polygon, `field ${id} polygon`).map(scalePoint);
+  if (polygon.length < 3) throw new Error(`field ${id} polygon needs at least 3 points`);
+  const boundsRaw = record.bounds;
+  if (!Array.isArray(boundsRaw) || boundsRaw.length !== 4) {
+    throw new Error(`field ${id} bounds must be [x0, y0, x1, y1]`);
+  }
+  const bounds = [
+    finite(boundsRaw[0], `field ${id} bounds`) * SOURCE_SCALE,
+    finite(boundsRaw[1], `field ${id} bounds`) * SOURCE_SCALE,
+    finite(boundsRaw[2], `field ${id} bounds`) * SOURCE_SCALE,
+    finite(boundsRaw[3], `field ${id} bounds`) * SOURCE_SCALE,
+  ] as const;
+  const scale = positive(record.scale, `field ${id} scale`);
+  const penAt = scalePoint(pair(record.pen, `field ${id} pen`));
   const field: FieldDef = {
     id,
     name,
-    centre: pair(record.centre, `${label} centre`),
+    centre: centroid(polygon),
     polygon,
-    pen: parsePen(record.pen, label),
-    roamSlots: parseSlots(record.roam_slots, label),
+    bounds,
+    pen: penFrom(penAt, scale),
+    roamSlots: [],
+    mud: mudPoint(polygon, penAt),
+    fox: scalePoint(pair(record.foxPerch, `field ${id} fox`)),
+    mist: scalePoint(pair(record.mist, `field ${id} mist`)),
+    sign: record.sign
+      ? scalePoint(pair(record.sign, `field ${id} sign`))
+      : signPoint(polygon, penAt),
+    depth: parseDepth(record.depth, id),
+    scale,
   };
   if (record.landmark != null) {
-    field.landmark = pair(record.landmark, `${label} landmark`);
+    field.landmark = scalePoint(pair(record.landmark, `field ${id} landmark`));
   }
-  if (record.mud != null) field.mud = pair(record.mud, `${label} mud`);
-  if (record.fox != null) field.fox = pair(record.fox, `${label} fox`);
+  field.roamSlots = makeRoamSlots(field);
   return field;
 }
 
-function parsePen(raw: unknown, label: string): PenSpot {
-  const record = asRecord(raw, `${label} pen`);
-  const rx = positive(record.rx, `${label} pen.rx`);
-  const ry = positive(record.ry, `${label} pen.ry`);
-  if (typeof record.drawn_in_bg !== "boolean") {
-    throw new Error(`${label} pen.drawn_in_bg must be a boolean`);
-  }
-  return {
-    c: pair(record.c, `${label} pen centre`),
-    gate: pair(record.gate, `${label} pen gate`),
-    rx,
-    ry,
-    drawnInBg: record.drawn_in_bg,
-  };
+function parseDepth(raw: unknown, id: string): FieldDepth {
+  if (raw === "far" || raw === "mid" || raw === "foreground") return raw;
+  throw new Error(`field ${id} depth must be far, mid, or foreground`);
 }
 
-function parseSlots(raw: unknown, label: string): RoamSlot[] {
-  if (!Array.isArray(raw) || raw.length === 0) {
-    throw new Error(`${label} needs roam slots`);
-  }
-  return raw.map((entry, index) => {
-    if (!Array.isArray(entry) || entry.length < 3) {
-      throw new Error(`${label} roam slot ${index} must be [x, y, heading]`);
-    }
-    return {
-      x: finite(entry[0], `${label} roam slot ${index} x`),
-      y: finite(entry[1], `${label} roam slot ${index} y`),
-      heading: finite(entry[2], `${label} roam slot ${index} heading`),
-    };
-  });
-}
-
-function parseCottage(raw: unknown): Cottage {
-  const record = asRecord(raw, "cottage");
-  const bbox = record.bbox;
-  if (!Array.isArray(bbox) || bbox.length !== 4) {
-    throw new Error("cottage.bbox must be [x0, y0, x1, y1]");
-  }
+function penFrom(at: Point, fieldScale: number): PenSpot {
+  const width = 390 * 0.52 * fieldScale * SOURCE_SCALE;
+  const height = 210 * 0.52 * fieldScale * SOURCE_SCALE;
   return {
-    bbox: [
-      finite(bbox[0], "cottage.bbox"),
-      finite(bbox[1], "cottage.bbox"),
-      finite(bbox[2], "cottage.bbox"),
-      finite(bbox[3], "cottage.bbox"),
-    ],
-    centre: pair(record.centre, "cottage centre"),
-    chimney: pair(record.chimney, "cottage chimney"),
+    c: at,
+    gate: [at[0], at[1] + height * 0.04],
+    rx: width * 0.34,
+    ry: height * 0.22,
   };
 }
 
 function parseOpenHill(raw: unknown): OpenHill {
   const record = asRecord(raw, "open hill");
-  const polygon = polygonOf(record.polygon, "open hill polygon");
-  if (!Array.isArray(record.exclude_rects)) {
-    throw new Error("open hill exclude_rects must be an array");
-  }
-  const excludeRects = record.exclude_rects.map((rect, index) => {
-    if (!Array.isArray(rect) || rect.length !== 4) {
-      throw new Error(`open hill exclude rect ${index} must have 4 numbers`);
-    }
-    return [
-      finite(rect[0], "exclude rect"),
-      finite(rect[1], "exclude rect"),
-      finite(rect[2], "exclude rect"),
-      finite(rect[3], "exclude rect"),
-    ] as const;
-  });
-  return { polygon, excludeRects };
-}
-
-function parseCounter(raw: unknown): CounterBox {
-  const record = asRecord(raw, "counter");
+  const suggested = Array.isArray(record.suggestedSheep)
+    ? record.suggestedSheep.map((point, index) =>
+        scalePoint(pair(point, `open hill sheep ${index}`)),
+      )
+    : [];
   return {
-    x: finite(record.x, "counter.x"),
-    y: finite(record.y, "counter.y"),
-    w: positive(record.w, "counter.w"),
-    h: positive(record.h, "counter.h"),
+    polygon: polygonOf(record.polygon, "open hill polygon").map(scalePoint),
+    scale: positive(record.scale, "open hill scale"),
+    alpha: unitInterval(record.alpha, "open hill alpha"),
+    suggestedSheep: suggested,
   };
 }
 
@@ -227,22 +211,92 @@ function parseSpriteManifest(raw: unknown): SpriteManifest {
     if (!Array.isArray(anchor) || anchor.length !== 2) {
       throw new Error(`sprite ${file} anchor must be [x, y]`);
     }
-    sprites[file] = {
+    const width = positive(spec.width, `sprite ${file} width`);
+    const baseScale = positive(spec.baseScale, `sprite ${file} baseScale`);
+    const parsed: SpriteSpec = {
       file,
-      width: positive(spec.width, `sprite ${file} width`),
+      width,
       height: positive(spec.height, `sprite ${file} height`),
       anchor: [
         finite(anchor[0], `sprite ${file} anchor`),
         finite(anchor[1], `sprite ${file} anchor`),
       ],
-      displayWidth: positive(spec.display_width, `sprite ${file} display width`),
+      displayWidth: width * baseScale * SOURCE_SCALE,
+      baseScale,
       role: typeof spec.role === "string" ? spec.role : file,
     };
+    if (typeof spec.textArea === "string") {
+      parsed.textArea = parseTextArea(spec.textArea, file);
+    }
+    sprites[file] = parsed;
   }
-  return {
-    designFrame: pair(record.design_frame, "sprite manifest design frame"),
-    sprites,
-  };
+  return { designFrame: DESIGN, sprites };
+}
+
+function parseTextArea(raw: string, file: string): TextArea {
+  const match = raw.match(/x\s*(\d+)\s*-\s*(\d+).*y\s*(\d+)\s*-\s*(\d+)/i);
+  if (!match) throw new Error(`sprite ${file} textArea is not readable`);
+  const x0 = Number(match[1]);
+  const x1 = Number(match[2]);
+  const y0 = Number(match[3]);
+  const y1 = Number(match[4]);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+function makeRoamSlots(field: FieldDef): RoamSlot[] {
+  const slots: RoamSlot[] = [];
+  const [x0, y0, x1, y1] = field.bounds;
+  const tries: Array<[number, number, number]> = [
+    [0.28, 0.42, 8],
+    [0.62, 0.38, 188],
+    [0.46, 0.68, 12],
+    [0.72, 0.62, 170],
+    [0.34, 0.58, -6],
+  ];
+  for (const [u, v, heading] of tries) {
+    const x = x0 + (x1 - x0) * u;
+    const y = y0 + (y1 - y0) * v;
+    if (!pointInPolygon(x, y, field.polygon)) continue;
+    if (Math.hypot(x - field.pen.c[0], y - field.pen.c[1]) < field.pen.rx + 18) continue;
+    slots.push({ x, y, heading });
+    if (slots.length === 3) break;
+  }
+  if (slots.length === 0) {
+    slots.push({ x: field.centre[0], y: field.centre[1], heading: 0 });
+  }
+  while (slots.length < 3) {
+    const last = slots[slots.length - 1];
+    slots.push({ x: last.x + 12, y: last.y + 6, heading: last.heading + 20 });
+  }
+  return slots;
+}
+
+function mudPoint(polygon: Point[], pen: Point): Point {
+  const c = centroid(polygon);
+  const candidate: Point = [c[0] + (c[0] - pen[0]) * 0.35, c[1] + 18];
+  if (pointInPolygon(candidate[0], candidate[1], polygon)) return candidate;
+  return c;
+}
+
+function signPoint(polygon: Point[], pen: Point): Point {
+  const c = centroid(polygon);
+  const candidate: Point = [pen[0] - 70, pen[1] + 8];
+  if (pointInPolygon(candidate[0], candidate[1], polygon)) return candidate;
+  return [c[0] - 40, c[1] + 10];
+}
+
+function centroid(polygon: readonly Point[]): Point {
+  let x = 0;
+  let y = 0;
+  for (const point of polygon) {
+    x += point[0];
+    y += point[1];
+  }
+  return [x / polygon.length, y / polygon.length];
+}
+
+function scalePoint(point: Point): Point {
+  return [point[0] * SOURCE_SCALE, point[1] * SOURCE_SCALE];
 }
 
 function polygonOf(raw: unknown, label: string): Point[] {

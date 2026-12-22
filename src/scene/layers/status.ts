@@ -1,9 +1,7 @@
 import { Container, Graphics, Sprite, type Texture } from "pixi.js";
-import type { FieldDef, Point, SceneData } from "../../data/types";
-import { bodyInside, type Obstacle } from "../geometry";
-import { landmarkOf } from "../landmarks";
-import { flockCentre, placeCrew } from "../placement";
-import { requireSpec, spriteFrom } from "../textures";
+import type { FieldDef, SceneData } from "../../data/types";
+import { placeCrew } from "../placement";
+import { fieldDisplayWidth, requireSpec, spriteFrom } from "../textures";
 import type { Toggles } from "../toggles";
 
 interface Wisp {
@@ -23,16 +21,13 @@ interface Fox {
 
 interface CrewMember {
   sprite: Sprite;
+  fieldId: string;
   x: number;
   y: number;
-  heading: number;
-  angle: number;
   base: number;
-  homeX: number;
-  homeY: number;
-  polygon: FieldDef["polygon"];
-  obstacles: Obstacle[];
-  dog: boolean;
+  sign: number;
+  phase: number;
+  guest: boolean;
 }
 
 interface MudSheep {
@@ -44,8 +39,8 @@ interface MudSheep {
 
 /**
  * Field status, drawn only where the state asks for it:
- * fog, mud, fox, and the farmer with two sheepdogs.
- * Untended pasture is the growth layer.
+ * mist, mud, fox, and the farmer with a collie.
+ * In close-up the shepherd and dog step into the pasture being looked at.
  */
 export class StatusLayer {
   readonly fogView = new Container();
@@ -57,6 +52,8 @@ export class StatusLayer {
   private readonly mudPatches: Sprite[] = [];
   private readonly foxSprites: Sprite[] = [];
   private readonly crewSprites: Sprite[] = [];
+  private farmerOn = true;
+  private focusId: string | null = null;
 
   constructor(
     data: SceneData,
@@ -65,16 +62,16 @@ export class StatusLayer {
   ) {
     const foxSpec = requireSpec(data.sprites, "fox.png");
     const farmerSpec = requireSpec(data.sprites, "farmer.png");
-    const dogSpec = requireSpec(data.sprites, "sheepdog.png");
+    const dogSpec = requireSpec(data.sprites, "collie.png");
     const mudSpec = requireSpec(data.sprites, "mud-patch.png");
     const sheepSpec = requireSpec(data.sprites, "sheep-2.png");
-    const fogA = requireSpec(data.sprites, "fog-wisp-1.png");
-    const fogB = requireSpec(data.sprites, "fog-wisp-2.png");
+    const mistA = requireSpec(data.sprites, "mist-wisp-1.png");
+    const mistB = requireSpec(data.sprites, "mist-wisp-2.png");
 
     for (const field of data.map.fields) {
       const status = data.state.fields[field.id]?.status ?? [];
       if (status.includes("fog")) {
-        this.addFog(field, textures, fogA.file, fogB.file, data);
+        this.addFog(field, textures, mistA.file, mistB.file, data);
       }
       if (status.includes("mud")) {
         this.addMud(field, props, textures, mudSpec.file, sheepSpec.file, data);
@@ -82,20 +79,26 @@ export class StatusLayer {
       if (status.includes("fox")) {
         this.addFox(field, props, textures, foxSpec.file, data);
       }
-      if (status.includes("farmer")) {
-        this.addCrew(field, props, textures, farmerSpec.file, dogSpec.file, data);
-      }
+      this.addCrew(
+        field,
+        props,
+        textures,
+        farmerSpec.file,
+        dogSpec.file,
+        data,
+        !status.includes("farmer"),
+      );
     }
   }
 
-  update(dt: number, time: number): void {
+  update(_dt: number, time: number): void {
     for (const wisp of this.wisps) {
       wisp.sprite.position.set(
-        wisp.homeX + Math.sin(time * 0.13 + wisp.phase) * 16,
-        wisp.homeY + Math.cos(time * 0.1 + wisp.phase) * 9,
+        wisp.homeX + Math.sin(time * 0.13 + wisp.phase) * 12,
+        wisp.homeY + Math.cos(time * 0.1 + wisp.phase) * 6,
       );
-      wisp.sprite.rotation = wisp.baseRot + Math.sin(time * 0.08 + wisp.phase) * 0.05;
-      wisp.sprite.alpha = 0.66 + Math.sin(time * 0.32 + wisp.phase) * 0.12;
+      wisp.sprite.rotation = wisp.baseRot + Math.sin(time * 0.08 + wisp.phase) * 0.04;
+      wisp.sprite.alpha = 0.62 + Math.sin(time * 0.32 + wisp.phase) * 0.1;
       const breathe = 1 + Math.sin(time * 0.2 + wisp.phase) * 0.03;
       wisp.sprite.scale.set(wisp.baseScale * breathe);
     }
@@ -103,7 +106,7 @@ export class StatusLayer {
     for (const fox of this.foxes) {
       const breathe = 1 + Math.sin(time * 1.05) * 0.018;
       fox.sprite.scale.set(fox.base * breathe);
-      fox.sprite.y = fox.y + Math.sin(time * 0.8) * 0.5;
+      fox.sprite.y = fox.y + Math.sin(time * 0.8) * 0.4;
     }
 
     for (const sheep of this.mudSheep) {
@@ -113,24 +116,37 @@ export class StatusLayer {
     }
 
     for (const member of this.crew) {
-      if (member.dog && dt > 0) this.patrol(member, dt);
-      const breathe = 1 + Math.sin(time * (member.dog ? 1.6 : 1.25) + member.angle) * 0.012;
-      member.sprite.scale.set(member.base * breathe);
+      const breathe = 1 + Math.sin(time * 1.25 + member.phase) * 0.012;
+      member.sprite.scale.set(member.sign * member.base * breathe, member.base * breathe);
       member.sprite.position.set(
         member.x,
-        member.y + Math.sin(time * 1.2 + member.angle) * (member.dog ? 0.4 : 0.8),
+        member.y + Math.sin(time * 1.2 + member.phase) * 0.6,
       );
       member.sprite.zIndex = member.y;
-      if (member.dog) member.sprite.rotation = member.heading + Math.PI / 2;
     }
   }
 
   apply(toggles: Toggles): void {
+    this.farmerOn = toggles.farmer;
     for (const node of this.fogNodes) node.visible = toggles.fog;
     for (const sprite of this.mudPatches) sprite.visible = toggles.mud;
     for (const sheep of this.mudSheep) sheep.sprite.visible = toggles.mud;
     for (const sprite of this.foxSprites) sprite.visible = toggles.fox;
-    for (const sprite of this.crewSprites) sprite.visible = toggles.farmer;
+    this.paintCrew();
+  }
+
+  /** Close-up always brings the shepherd and collie into that pasture. */
+  setFocus(fieldId: string | null): void {
+    this.focusId = fieldId;
+    this.paintCrew();
+  }
+
+  private paintCrew(): void {
+    for (const member of this.crew) {
+      const working = !member.guest;
+      const visiting = member.guest && member.fieldId === this.focusId;
+      member.sprite.visible = this.farmerOn && (working || visiting);
+    }
   }
 
   private addFog(
@@ -149,19 +165,18 @@ export class StatusLayer {
     group.mask = mask;
 
     const layout = [
-      { file: fogA, x: -36, y: -8, scale: 1.02, rot: -0.06, phase: 0.2 },
-      { file: fogB, x: 42, y: 14, scale: 0.96, rot: 0.1, phase: 1.4 },
-      { file: fogA, x: 8, y: 28, scale: 0.78, rot: 0.18, phase: 2.5 },
-      { file: fogB, x: -18, y: -22, scale: 0.74, rot: -0.14, phase: 3.7 },
+      { file: fogA, x: -28, y: -6, scale: 1.02, rot: -0.04, phase: 0.2 },
+      { file: fogB, x: 34, y: 10, scale: 0.96, rot: 0.08, phase: 1.4 },
+      { file: fogA, x: 6, y: 18, scale: 0.78, rot: 0.12, phase: 2.5 },
     ];
     for (const item of layout) {
       const spec = requireSpec(data.sprites, item.file);
-      const sprite = spriteFrom(textures, spec);
+      const sprite = spriteFrom(textures, spec, fieldDisplayWidth(spec, field.scale));
       const base = Math.abs(sprite.scale.x) * item.scale;
       sprite.scale.set(base);
-      sprite.position.set(field.centre[0] + item.x, field.centre[1] + item.y);
+      sprite.position.set(field.mist[0] + item.x * field.scale, field.mist[1] + item.y * field.scale);
       sprite.rotation = item.rot;
-      sprite.alpha = 0.66;
+      sprite.alpha = 0.62;
       group.addChild(sprite);
       this.wisps.push({
         sprite,
@@ -184,17 +199,24 @@ export class StatusLayer {
     sheepFile: string,
     data: SceneData,
   ): void {
-    const spot = field.mud ?? field.centre;
-    const patch = spriteFrom(textures, requireSpec(data.sprites, mudFile));
+    const spot = field.mud;
+    const patch = spriteFrom(
+      textures,
+      requireSpec(data.sprites, mudFile),
+      fieldDisplayWidth(requireSpec(data.sprites, mudFile), field.scale),
+    );
     patch.position.set(spot[0], spot[1]);
-    patch.zIndex = spot[1] - 12;
+    patch.zIndex = spot[1] - 8;
     props.addChild(patch);
     this.mudPatches.push(patch);
 
-    const sheep = spriteFrom(textures, requireSpec(data.sprites, sheepFile));
-    const y = spot[1] - 8;
+    const sheep = spriteFrom(
+      textures,
+      requireSpec(data.sprites, sheepFile),
+      fieldDisplayWidth(requireSpec(data.sprites, sheepFile), field.scale),
+    );
+    const y = spot[1] + 6 * field.scale;
     sheep.position.set(spot[0] + 2, y);
-    sheep.rotation = -0.08;
     sheep.zIndex = y;
     const base = Math.abs(sheep.scale.x);
     sheep.scale.x = -base;
@@ -209,8 +231,9 @@ export class StatusLayer {
     file: string,
     data: SceneData,
   ): void {
-    const spot = field.fox ?? lowestInterior(field);
-    const sprite = spriteFrom(textures, requireSpec(data.sprites, file));
+    const spot = field.fox;
+    const spec = requireSpec(data.sprites, file);
+    const sprite = spriteFrom(textures, spec, fieldDisplayWidth(spec, field.scale));
     sprite.position.set(spot[0], spot[1]);
     sprite.zIndex = spot[1];
     props.addChild(sprite);
@@ -225,88 +248,48 @@ export class StatusLayer {
     farmerFile: string,
     dogFile: string,
     data: SceneData,
+    guest: boolean,
   ): void {
     const active = Math.min(data.state.fields[field.id]?.active ?? 0, 3);
-    const sheep = field.roamSlots.slice(0, active).map((slot) => [slot.x, slot.y] as Point);
-    const cluster = flockCentre(field.roamSlots, active);
-    const landmark = landmarkOf(field, data);
-    const placed = placeCrew(field, sheep, landmark?.block);
-    const obstacles: Obstacle[] = [
-      {
-        kind: "ellipse",
-        c: field.pen.c,
-        rx: field.pen.rx + 6,
-        ry: field.pen.ry + 6,
-      },
-    ];
-    if (landmark) obstacles.push(landmark.block);
+    const sheep = field.roamSlots.slice(0, active).map((slot) => [slot.x, slot.y] as const);
+    const placed = placeCrew(field, sheep);
+    const farmerSpec = requireSpec(data.sprites, farmerFile);
+    const dogSpec = requireSpec(data.sprites, dogFile);
 
-    const farmer = spriteFrom(textures, requireSpec(data.sprites, farmerFile));
+    const farmer = spriteFrom(textures, farmerSpec, fieldDisplayWidth(farmerSpec, field.scale));
     farmer.position.set(placed.farmer[0], placed.farmer[1]);
-    farmer.rotation = -0.12;
     farmer.zIndex = placed.farmer[1];
     props.addChild(farmer);
     this.crewSprites.push(farmer);
     this.crew.push({
       sprite: farmer,
+      fieldId: field.id,
       x: placed.farmer[0],
       y: placed.farmer[1],
-      heading: 0,
-      angle: 0.4,
       base: Math.abs(farmer.scale.x),
-      homeX: placed.farmer[0],
-      homeY: placed.farmer[1],
-      polygon: field.polygon,
-      obstacles,
-      dog: false,
+      sign: 1,
+      phase: 0.4,
+      guest,
     });
 
-    placed.dogs.forEach((spot, index) => {
-      const dog = spriteFrom(textures, requireSpec(data.sprites, dogFile));
-      const heading = Math.atan2(cluster[1] - spot[1], cluster[0] - spot[0]);
-      dog.position.set(spot[0], spot[1]);
-      dog.rotation = heading + Math.PI / 2;
-      dog.zIndex = spot[1];
-      props.addChild(dog);
-      this.crewSprites.push(dog);
-      this.crew.push({
-        sprite: dog,
-        x: spot[0],
-        y: spot[1],
-        heading,
-        angle: index * 2.1 + 0.5,
-        base: Math.abs(dog.scale.x),
-        homeX: spot[0],
-        homeY: spot[1],
-        polygon: field.polygon,
-        obstacles,
-        dog: true,
-      });
+    const dog = spriteFrom(textures, dogSpec, fieldDisplayWidth(dogSpec, field.scale));
+    dog.position.set(placed.dog[0], placed.dog[1]);
+    dog.zIndex = placed.dog[1];
+    const dogBase = Math.abs(dog.scale.x);
+    const dogSign = placed.dog[0] < placed.farmer[0] ? 1 : -1;
+    dog.scale.x = dogSign * dogBase;
+    props.addChild(dog);
+    this.crewSprites.push(dog);
+    this.crew.push({
+      sprite: dog,
+      fieldId: field.id,
+      x: placed.dog[0],
+      y: placed.dog[1],
+      base: dogBase,
+      sign: dogSign,
+      phase: 1.7,
+      guest,
     });
+    this.paintCrew();
   }
-
-  private patrol(dog: CrewMember, dt: number): void {
-    const next = dog.angle + dt * 0.45;
-    const x = dog.homeX + Math.cos(next) * 18;
-    const y = dog.homeY + Math.sin(next) * 13;
-    if (bodyInside(x, y, 8, dog.polygon, dog.obstacles)) {
-      dog.heading = Math.atan2(y - dog.y, x - dog.x);
-      dog.x = x;
-      dog.y = y;
-      dog.angle = next;
-    } else {
-      dog.angle = next + Math.PI * 0.5;
-    }
-  }
-}
-
-function lowestInterior(field: FieldDef): Point {
-  let best = field.centre;
-  for (const point of field.polygon) {
-    if (point[1] > best[1]) best = point;
-  }
-  return [
-    (best[0] + field.centre[0]) / 2,
-    (best[1] + field.centre[1]) / 2,
-  ];
 }

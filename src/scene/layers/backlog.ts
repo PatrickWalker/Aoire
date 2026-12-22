@@ -1,78 +1,76 @@
-import { Container, Graphics } from "pixi.js";
+import { Container, Sprite, type Texture } from "pixi.js";
 import type { SceneData } from "../../data/types";
+import { hashString, mulberry32, pointInPolygon } from "../geometry";
+import { fieldDisplayWidth, requireSpec, spriteFrom } from "../textures";
 import type { Toggles } from "../toggles";
-import {
-  hashString,
-  inRect,
-  mulberry32,
-  pointInPolygon,
-} from "../geometry";
 
-interface Dot {
-  view: Graphics;
-  scale: number;
+interface Sheep {
+  sprite: Sprite;
   x: number;
   y: number;
   phase: number;
   drift: number;
+  base: number;
+  sign: number;
 }
 
-const FAINT_ALPHA = 0.78;
-const EINK_SCALE = 1.35;
+const EINK_GAIN = 1.45;
 
 /** Faint, uncounted sheep along the open hill. */
 export class BacklogLayer {
   readonly view = new Container();
-  private readonly dots: Dot[] = [];
+  private readonly sheep: Sheep[] = [];
+  private readonly alpha: number;
 
-  constructor(data: SceneData) {
+  constructor(data: SceneData, textures: Map<string, Texture>) {
     const hill = data.map.openHill;
+    this.alpha = hill.alpha;
+    const specA = requireSpec(data.sprites, "sheep-1.png");
+    const specB = requireSpec(data.sprites, "sheep-2.png");
     const rng = mulberry32(hashString(`backlog-${data.state.backlog}`));
-    const points = placeDots(data.state.backlog, hill.polygon, hill.excludeRects, rng);
+    const points = placeSheep(data.state.backlog, hill.polygon, hill.suggestedSheep, rng);
+    const width = fieldDisplayWidth(specA, hill.scale / specA.baseScale);
     points.forEach((point, index) => {
-      const dot = new Graphics();
-      const faceLeft = rng() > 0.5;
-      const scale = 0.85 + rng() * 0.35;
-      drawSheepDot(dot, faceLeft);
-      dot.label = faceLeft ? "left" : "right";
-      dot.position.set(point[0], point[1]);
-      dot.rotation = (rng() - 0.5) * 0.8;
-      dot.scale.set(scale);
-      dot.alpha = FAINT_ALPHA;
-      dot.eventMode = "none";
-      this.view.addChild(dot);
-      this.dots.push({
-        view: dot,
-        scale,
+      const spec = index % 2 === 0 ? specA : specB;
+      const sprite = spriteFrom(textures, spec, width);
+      const sign = rng() > 0.5 ? -1 : 1;
+      const base = Math.abs(sprite.scale.x);
+      sprite.scale.set(sign * base, base);
+      sprite.position.set(point[0], point[1]);
+      sprite.alpha = hill.alpha;
+      sprite.eventMode = "none";
+      this.view.addChild(sprite);
+      this.sheep.push({
+        sprite,
         x: point[0],
         y: point[1],
         phase: index * 0.7 + rng() * 2,
-        drift: 2 + rng() * 2,
+        drift: 1.4 + rng() * 1.6,
+        base,
+        sign,
       });
     });
   }
 
   update(_dt: number, time: number): void {
-    for (const dot of this.dots) {
-      dot.view.position.set(
-        dot.x + Math.sin(time * 0.18 + dot.phase) * dot.drift,
-        dot.y + Math.cos(time * 0.14 + dot.phase) * (dot.drift * 0.45),
+    for (const sheep of this.sheep) {
+      sheep.sprite.position.set(
+        sheep.x + Math.sin(time * 0.18 + sheep.phase) * sheep.drift,
+        sheep.y + Math.cos(time * 0.14 + sheep.phase) * (sheep.drift * 0.35),
       );
     }
   }
 
   /**
-   * At e-ink size the faint dots dither into speckle, so for that capture they
-   * are drawn solid, a little larger, with a black rim.
+   * At e-ink size the faint sheep dither into speckle, so for that capture they
+   * are drawn larger and fully opaque.
    */
   setEink(on: boolean): void {
-    for (const dot of this.dots) {
-      const faceLeft = dot.view.label === "left";
-      dot.view.clear();
-      if (on) drawEinkSheep(dot.view, faceLeft);
-      else drawSheepDot(dot.view, faceLeft);
-      dot.view.scale.set(on ? dot.scale * EINK_SCALE : dot.scale);
-      dot.view.alpha = on ? 1 : FAINT_ALPHA;
+    for (const sheep of this.sheep) {
+      const scale = on ? sheep.base * EINK_GAIN : sheep.base;
+      sheep.sprite.scale.set(sheep.sign * scale, scale);
+      sheep.sprite.alpha = on ? 1 : this.alpha;
+      sheep.sprite.tint = on ? 0xfff6e8 : 0xffffff;
     }
   }
 
@@ -81,42 +79,29 @@ export class BacklogLayer {
   }
 }
 
-function drawSheepDot(g: Graphics, faceLeft: boolean): void {
-  const head = faceLeft ? -5.2 : 5.2;
-  g.ellipse(0, 1.4, 8.2, 5.1);
-  g.fill({ color: 0x5c6840, alpha: 0.35 });
-  g.ellipse(0, 0, 6.4, 4.1);
-  g.fill({ color: 0xf6f1e6 });
-  g.ellipse(head, 0.2, 2.15, 1.75);
-  g.fill({ color: 0x2e2b28 });
-}
-
-function drawEinkSheep(g: Graphics, faceLeft: boolean): void {
-  const head = faceLeft ? -5.6 : 5.6;
-  g.ellipse(0, 0, 8.4, 6);
-  g.fill({ color: 0x000000 });
-  g.ellipse(0, 0, 6.4, 4.1);
-  g.fill({ color: 0xffffff });
-  g.ellipse(head, 0.2, 2.9, 2.6);
-  g.fill({ color: 0x000000 });
-}
-
-function placeDots(
+function placeSheep(
   count: number,
   polygon: SceneData["map"]["openHill"]["polygon"],
-  excludeRects: SceneData["map"]["openHill"]["excludeRects"],
+  suggested: SceneData["map"]["openHill"]["suggestedSheep"],
   rng: () => number,
 ): Array<[number, number]> {
   const placed: Array<[number, number]> = [];
-  const gap = 62;
-  for (let attempt = 0; attempt < count * 80 && placed.length < count; attempt++) {
-    const x = 24 + rng() * 1552;
-    const y = 36 + rng() * 128;
+  for (const point of suggested) {
+    if (placed.length >= count) break;
+    placed.push([point[0], point[1]]);
+  }
+  const xs = polygon.map((point) => point[0]);
+  const ys = polygon.map((point) => point[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const gap = 22;
+  for (let attempt = 0; attempt < count * 90 && placed.length < count; attempt++) {
+    const x = minX + rng() * (maxX - minX);
+    const y = minY + rng() * (maxY - minY);
     if (!pointInPolygon(x, y, polygon)) continue;
-    if (excludeRects.some((rect) => inRect(x, y, rect, 10))) continue;
-    if (placed.some((point) => Math.hypot(point[0] - x, point[1] - y) < gap)) {
-      continue;
-    }
+    if (placed.some((point) => Math.hypot(point[0] - x, point[1] - y) < gap)) continue;
     placed.push([x, y]);
   }
   return placed;
