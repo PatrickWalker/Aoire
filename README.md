@@ -31,6 +31,22 @@ npm run dev
 
 Open the local URL Vite prints. `npm run build` typechecks and writes `dist/`.
 
+## Deploy
+
+Aoire is a static Vite build served by Cloudflare Workers Static Assets.
+
+**Cloudflare Workers Builds.** In the Cloudflare dashboard, go to **Workers & Pages** → **Create** → **Import repository** and connect `PatrickWalker/Aoire`. Set the build command to `npm run build` and the deploy command to `npx wrangler deploy`. Pushes to `main` deploy production; pull requests get preview URLs.
+
+**Manual deploy.** From a machine logged into the Cloudflare account:
+
+```bash
+npm run deploy
+```
+
+Preview URLs are public unless Cloudflare Access is configured.
+
+`aoire.app` is the production custom domain. Point `www.aoire.app` at it with a redirect after the zone is ready.
+
 ## Layout
 
 ```
