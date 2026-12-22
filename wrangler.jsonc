@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "aoire",
+  "compatibility_date": "2026-12-22",
+  // Custom domain routes infer workers_dev as false; keep workers.dev and
+  // Preview URLs on so pull-request previews still get a public URL.
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true
+    },
+    "traces": {
+      "enabled": true
+    }
+  },
+  "routes": [
+    {
+      "pattern": "aoire.app",
+      "custom_domain": true
+    }
+  ]
+}
