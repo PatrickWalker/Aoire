@@ -32,6 +32,14 @@ async function main(): Promise<void> {
   mountOverlay(overlay, scene);
 }
 
+// An installed Aoire opens straight to the shell. Not in dev, where it would
+// hold on to stale modules.
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
 main().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : "The farm could not start";
   const note = document.createElement("p");

@@ -55,8 +55,9 @@ button:focus-visible {
 
 .controls {
   position: fixed;
-  left: 16px;
-  bottom: 16px;
+  /* Clear of the notch and the home bar when installed. */
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
