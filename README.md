@@ -50,8 +50,9 @@ Preview URLs are public unless Cloudflare Access is configured.
 ## Layout
 
 ```
-public/assets/          felt panorama and side-on sprites
-src/data/               state, field map, sprite manifest, typed loaders
+public/assets/          side-on sprites, and templates/ for painted backgrounds
+src/data/               state, sprite manifest, typed loaders
+src/data/templates/     one JSON field map per farm template
 src/scene/              PixiJS scene and one file per layer
 src/ui/                 the Aoire chip, field card, and export buttons
 src/export/             capture, Spectra 6 dither, and the e-ink tag
@@ -72,7 +73,11 @@ Edit `src/data/state-v3.json` and reload.
 }
 ```
 
-Field ids follow the panorama: `upper-left`, `upper-hill`, `mid-left`, `centre`, `mid-right`, `fg-left`, `fg-right`.
+A field is a key in `fields`. On the painted Hillside the keys are its slot names: `upper-left`, `upper-hill`, `mid-left`, `centre`, `mid-right`, `fg-left`, `fg-right`. On any other template, or when the key is not a slot name, the field takes the next free slot (see [Templates](#templates)).
+
+- `template` — optional, top level: `smallholding`, `hillside`, `valley`, or `jumbo`. Left out, the smallest template with room for every field is used.
+- `name` — optional, per field: what the gatepost sign and card say, such as `"Life admin"`. Left out, it is the slot's own name.
+- `slot` — optional, per field: the slot to stand on. Left out, it is the key if that is a slot, then the next free slot.
 
 - `active` — roaming sheep in that field. The scene draws at most three.
 - `penned` — sheep drawn inside the stone pen, behind the front wall and gate.
@@ -83,7 +88,75 @@ Field ids follow the panorama: `upper-left`, `upper-hill`, `mid-left`, `centre`,
 
 The corner tag is computed from the state: the sum of `active` ("out") and the sum of `penned` ("penned this week").
 
-`src/data/field-map.json` holds the panorama geometry in 1280×720 pixels: each field polygon, pen, fox perch, mist, and landmark, plus depth scales, the open-hill backlog band, and the foreground fence line. The loader scales those points into the 1600×900 frame. Sprite anchors, base scales, and the gatepost board area live in `src/data/sprites.json`.
+The geometry lives in the template files, described below. Sprite anchors, base scales, and the gatepost board area live in `src/data/sprites.json`.
+
+## Templates
+
+The farm can grow and shrink without a map being generated. Four handcrafted layouts ship, each with its own background and its own field map:
+
+| Template | Slots | Background |
+| --- | --- | --- |
+| `smallholding` | 4 | Placeholder |
+| `hillside` | 7 | Painted. The original window view |
+| `valley` | 9 | Placeholder |
+| `jumbo` | 14 | Placeholder. For arriving on day one with a lot of threads |
+
+**Choosing one.** The state's `template` wins. Without it, the smallest template with room for every field is used, so 5 to 7 fields is the Hillside and 8 or 9 is the Valley. A state with more fields than the largest template is an error. The Aoire chip has a **template** list that previews each one with the same fields. It leaves the state alone and keeps the choice in the address as `?template=valley`. **automatic** goes back to the state. A template too small for the fields is greyed out.
+
+**Slots.** Each field in the state stands on one slot of the template. A field's `slot` is used first, then a key that is itself a free slot name, then the next free slot in the order they are listed in the template file. A slot with no field on it is open hill: no wall, no pen, no sheep, no overgrowth, and it cannot be clicked.
+
+On the placeholder templates the walls are drawn from the field polygons, so an empty slot really is open hill. A painted background has its walls in the picture. On the Hillside, an empty slot therefore still shows its painted wall, with nothing inside it. Walls only disappear with art that paints each slot without one.
+
+**Files.** A template is one JSON file in `src/data/templates/`, listed in `src/data/templates.ts`. Its painted background, if it has one, is in `public/assets/templates/`. All coordinates are pixels in the 1280×720 frame of the background.
+
+```json
+{
+  "id": "valley",
+  "title": "Valley",
+  "background": { "kind": "placeholder" },
+  "size": { "width": 1280, "height": 720 },
+  "fields": [ { "id": "v1", "name": "top-left", "depth": "far", "scale": 0.44, "...": "..." } ],
+  "openHill": { "polygon": [[20, 128], [1260, 128], [1260, 178], [20, 178]], "scale": 0.07, "alpha": 0.62, "suggestedSheep": [] },
+  "foregroundFrame": { "topEdgeY": 600 }
+}
+```
+
+- `id`, `title` — the id is what `state.template` and `?template=` use.
+- `background` — `{ "kind": "painted", "url": "/assets/templates/<id>.jpg" }` or `{ "kind": "placeholder" }`. A placeholder is drawn in code in the felt palette, with a banner reading "PLACEHOLDER ART" so it is never mistaken for finished art.
+- `fields` — the slots. In the order unplaced fields are given them. Each has:
+  - `id`, `name`, `depth` (`far`, `mid`, or `foreground`), and `scale`. Sprites in the field are drawn at their base size times `scale`: about 0.55 on far slopes, 0.7 mid, 1.0 in the foreground. Smaller fields want a smaller scale.
+  - `polygon` — the safe interior, inside the walls. Sheep, the farmer and the collie stay inside it, and a click inside it picks the field.
+  - `bounds` — `[x0, y0, x1, y1]` around the polygon. The close-up frames this, and the first roam slots are found inside it.
+  - `pen` — the point the pen stands on, at the bottom centre of the pen. The pen sprite is drawn and sized for you.
+  - `foxPerch` — a point on the wall where the fox sits.
+  - `mist` — where the wool mist settles.
+  - `landmark` — optional: the ground point for the field's landmark.
+  - `sign` — optional: the gatepost sign. By default it stands beside the pen.
+- `openHill` — the unwalled band where backlog sheep graze, as a `polygon` with a sheep `scale` and `alpha`, and optional `suggestedSheep` points.
+- `foregroundFrame.topEdgeY` — optional: where a painted foreground fence starts, so sprites stay behind it. Leave it out when there is no fence.
+
+The counter tag is always in the top-right corner, so keep the open hill band and the first row of fields clear of it.
+
+**Adding a template.**
+
+1. Paint the background at 1280×720 and save it as `public/assets/templates/<id>.jpg`.
+2. Copy `src/data/templates/valley.json` to `<id>.json`. Set `id`, `title`, and `"background": { "kind": "painted", "url": "/assets/templates/<id>.jpg" }`.
+3. For each wall in the painting, trace a `polygon` just inside it and fill in `bounds`, `pen`, `foxPerch`, `mist`, `landmark`, `depth`, and `scale`. List the slots in the order you want them filled.
+4. Trace the `openHill` band, and add `foregroundFrame` if the painting has a fence along the bottom.
+5. Import the file in `src/data/templates.ts` and add it to `TEMPLATE_FILES`. Capacity is the number of slots, and templates are sorted by it, so there is nothing else to register.
+6. Run `npm run dev` and open `?template=<id>`. Check every slot with a state that fills it, a state that leaves some empty, and each field's close-up.
+
+**Art each placeholder needs.** To replace a placeholder, paint these and re-trace the coordinates over them. The numbers below are the current placeholder layout, which the painting should follow or replace.
+
+| Template | Painted art | Field map |
+| --- | --- | --- |
+| `smallholding` | 4 big, easy walled pastures in two rows, each about 550×220 px, with room for three sheep, a pen, and a close-up. Sky and rolling ridge above, and an unwalled ridge band at y 128–178 | Slots `s1`–`s4`, scales 0.6 and 0.75 |
+| `valley` | 9 walled pastures in three rows of three, each about 360×140 px, stepping down the valley. Same sky and ridge band | Slots `v1`–`v9`, scales 0.44, 0.5, 0.56 by row |
+| `jumbo` | 14 smaller pastures in rows of 5, 5, and 4, each about 220×140 px. Keep wide lanes between them so the overview stays calm, and keep the middle of each field open | Slots `j1`–`j14`, scales 0.3, 0.33, 0.36 by row |
+
+The sprites are shared and scaled by each field's `scale`, so a painting with differently sized pastures only needs its `scale` values adjusted, not new sprites.
+
+The limit is the number of slots in one 1280×720 picture. A template wider than one screen, for more fields than Jumbo holds, is the work in the land registry issue (#15).
 
 ## Looking around
 

@@ -1,3 +1,4 @@
+import { templateChoices } from "../data/load";
 import type { FieldDef, FieldState } from "../data/types";
 import type { FarmScene } from "../scene/FarmScene";
 
@@ -105,6 +106,16 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
         : WINDOW_LABEL,
     );
   };
+
+  panel.append(
+    templateControl(scene, async (id) => {
+      clear();
+      await scene.useTemplate(id);
+      view(null);
+      lastViewed = scene.tour[0] ?? lastViewed;
+      evening.hidden = scene.tour.length === 0;
+    }),
+  );
 
   const step = (by: number) => {
     const current = scene.focused;
@@ -311,6 +322,76 @@ function layerToggle(scene: FarmScene, key: ToggleKey): HTMLButtonElement {
     button.setAttribute("aria-pressed", next ? "true" : "false");
   });
   return button;
+}
+
+/**
+ * Previews each template with the same fields. It does not change the state.
+ * The choice is kept in the address as ?template=, so a reload shows it again.
+ */
+function templateControl(
+  scene: FarmScene,
+  choose: (id: string | null) => Promise<void>,
+): HTMLElement {
+  const group = document.createElement("div");
+  group.className = "templates";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "Farm template");
+  const heading = document.createElement("p");
+  heading.className = "templates-label";
+  heading.textContent = "template";
+  group.append(heading);
+
+  let requested = new URLSearchParams(window.location.search).get("template");
+  const rows = new Map<string | null, HTMLButtonElement>();
+  const paint = () => {
+    const showing = scene.data.template;
+    const previewing = requested !== null && showing.id === requested;
+    for (const [id, button] of rows) {
+      const on = id === null ? !previewing : previewing && id === showing.id;
+      button.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    const auto = rows.get(null)?.lastChild;
+    if (auto) {
+      auto.textContent = previewing ? "automatic" : `automatic \u00b7 ${showing.title.toLowerCase()}`;
+    }
+  };
+
+  const add = (id: string | null, text: string, title: string, fits: boolean) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "toggle";
+    button.title = title;
+    button.disabled = !fits;
+    const mark = document.createElement("span");
+    mark.className = "mark";
+    mark.setAttribute("aria-hidden", "true");
+    button.append(mark, document.createTextNode(text));
+    button.addEventListener("click", () => {
+      if (button.disabled) return;
+      requested = id;
+      const url = new URL(window.location.href);
+      if (id) url.searchParams.set("template", id);
+      else url.searchParams.delete("template");
+      window.history.replaceState(null, "", url);
+      void choose(id).then(paint);
+    });
+    rows.set(id, button);
+    group.append(button);
+  };
+
+  add(null, "automatic", "Follow the state, or the number of fields", true);
+  for (const choice of templateChoices(scene.data.state)) {
+    add(
+      choice.id,
+      `${choice.title.toLowerCase()} \u00b7 ${choice.capacity}`,
+      choice.fits
+        ? `Preview the ${choice.title} template`
+        : `${choice.title} has room for ${choice.capacity} fields`,
+      choice.fits,
+    );
+  }
+  paint();
+  return group;
 }
 
 function growthToggle(scene: FarmScene): HTMLButtonElement {
