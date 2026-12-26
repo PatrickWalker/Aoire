@@ -115,6 +115,7 @@ The farm can grow and shrink without a map being generated. Four handcrafted lay
 | `hillside` | 7 | Painted. The original window view |
 | `valley` | 9 | Placeholder |
 | `jumbo` | 14 | Placeholder. For arriving on day one with a lot of threads |
+| `panorama` | 42 | Placeholder. Six stitched valley sections of seven pastures, for up to ~40 fields |
 
 **Choosing one.** The state's `template` wins. Without it, the smallest template with room for every field is used, so 5 to 7 fields is the Hillside and 8 or 9 is the Valley. A state with more fields than the largest template is an error. The Aoire chip has a **template** list that previews each one with the same fields. It leaves the state alone and keeps the choice in the address as `?template=valley`. **automatic** goes back to the state. A template too small for the fields is greyed out.
 
@@ -171,11 +172,31 @@ The counter tag is always in the top-right corner, so keep the open hill band an
 
 The sprites are shared and scaled by each field's `scale`, so a painting with differently sized pastures only needs its `scale` values adjusted, not new sprites.
 
-The limit is the number of slots in one 1280×720 picture. A template wider than one screen, for more fields than Jumbo holds, is the work in the land registry issue (#15).
+The limit is the number of slots in one 1280×720 picture, except for a template with `"sections"`. The Panorama is `sections` pictures wide: the frame is always one 1280×720 section, and the camera travels along the rest. A field's coordinates in section `n` (counting from 1) start at x = (n − 1) × 1280. Its placeholder art is drawn across the whole width with a stone cairn on the ridge at each seam, and `scripts/gen-panorama.mjs` rebuilds `panorama.json` from the Valley's pasture shapes. Painted backgrounds are still one section wide.
+
+## Land Registry
+
+The **Land Registry** button in the bar lists every field. From it you can:
+
+- **Add a field.** Give it a name (it is stamped on the gatepost sign), an optional short note (shown on its card), and either the next free pasture or a valley section. The Panorama's picker shows how many pastures are free in each section.
+- **Rename** a field or edit its note, then **Save**.
+- **Visit** a field to step out into it.
+- **Return to hill.** The pasture goes back to quiet open hill. The field moves to a *Returned to open hill* list, where **Wall off again** brings it back with its name, note, and sheep.
+
+The registry is stored apart from the farm state, so a name and a sheep count never overwrite each other. `GET`/`PUT /api/registry` take `{ registry, version }` with the same version check as `/api/farm`, in the D1 table `registry` (`migrations/0002_registry.sql`; apply it with `npx wrangler d1 migrations apply aoire --remote`). Until the registry is first used, the fields come from the farm state, and the first edit saves them as the registry. Once there is one, it decides which fields exist: a field in the farm state that is not in the registry is left out. Sheep counts, status, and landmark still come from the farm state, and a registry field with none starts quiet.
+
+```json
+{
+  "fields": [{ "id": "taxes", "name": "Tax returns", "place": 14, "note": "Year-end filing" }],
+  "archived": [{ "id": "old-idea", "name": "Old idea", "place": 3, "archivedAt": "2026-12-26T10:00:00.000Z" }]
+}
+```
+
+`place` is the field's pasture as the nth slot (from 0) of whichever template is drawn, so archiving a neighbour never moves it, and a high place grows the farm into a larger template on its own. The same `place` and `note` keys work in the farm state's fields. **Import JSON** also replaces the registry with the imported fields, and drops the returned list.
 
 ## Looking around
 
-**At the window** is the rolling hillside. Drag to pan, and pinch or scroll to zoom, so a narrow screen can turn across the valley. The **Aoire** chip opens layer switches for mist, fox, mud, the farmer (and the collie), the backlog, and motion. Closing a switch hides that layer. **Growth** sits with them and cycles `as written`, `kept`, `slipping`, and `overgrown`.
+**At the window** is the rolling hillside. Drag to pan, and pinch or scroll to zoom, so a narrow screen can turn across the valley. On the Panorama a strip of numbered buttons jumps to a valley section, the ‹ and › buttons or the left and right arrow keys move one section, and a sideways scroll pans along the valley. The corner tag stays in the frame as you pan. The **Aoire** chip opens layer switches for mist, fox, mud, the farmer (and the collie), the backlog, and motion. Closing a switch hides that layer. **Growth** sits with them and cycles `as written`, `kept`, `slipping`, and `overgrown`.
 
 Click a field, or press **Evening round**, to step **out in the field**. The camera frames that pasture with the farmer, the collie, the active sheep, the wooden-gated pen, and a gatepost sign with the field's name on the board. **‹ Prev** and **Next ›**, the left and right arrow keys, step through the fields. **To the window** or Escape goes back to the hillside. The **out in the field** switch in the chip goes in and out too.
 
@@ -185,7 +206,7 @@ If the system asks for reduced motion, the hillside starts still. Motion in the 
 
 ## Saving a picture
 
-**Save PNG** downloads the current view, window or pasture, at 1600×900. The chip, the card, and the buttons are HTML, so they are not in the frame.
+**Save PNG** downloads the current view, window or pasture, at 1600×900. On the Panorama that is the valley section in view. The chip, the card, and the buttons are HTML, so they are not in the frame.
 
 **E-ink** downloads an 800×450 PNG of the current view. It is rendered at that size, then Floyd–Steinberg dithered onto the six Spectra 6 inks:
 

@@ -1,5 +1,6 @@
 import { Application } from "pixi.js";
-import { loadSceneData } from "./data/load";
+import { loadSceneData, readFarmState } from "./data/load";
+import { loadRegistry } from "./data/registrySync";
 import { loadFarm } from "./data/sync";
 import { FarmScene } from "./scene/FarmScene";
 import "./style.css";
@@ -12,15 +13,20 @@ async function main(): Promise<void> {
 
   // ?template=valley previews another template without touching the state.
   const requested = new URLSearchParams(window.location.search).get("template");
-  const loaded = await loadFarm();
+  const [loaded, storedRegistry] = await Promise.all([loadFarm(), loadRegistry()]);
+  let registry = storedRegistry;
+  let raw: unknown = loaded.state ?? undefined;
   let data;
   try {
-    data = loadSceneData(requested, loaded.state ?? undefined);
+    data = loadSceneData(requested, raw, registry);
   } catch (error) {
     // A stored copy that no longer fits the templates must not blank the farm.
     console.warn("Stored farm state was not usable; showing the sample", error);
+    registry = null;
+    raw = undefined;
     data = loadSceneData(requested);
   }
+  const base = readFarmState(raw);
   const app = new Application();
   await app.init({
     width: data.map.canvas[0],
@@ -40,7 +46,7 @@ async function main(): Promise<void> {
   const fit = () => scene.layout(window.innerWidth, window.innerHeight);
   fit();
   window.addEventListener("resize", fit);
-  mountOverlay(overlay, scene);
+  mountOverlay(overlay, scene, { base, registry });
 }
 
 // An installed Aoire opens straight to the shell. Not in dev, where it would

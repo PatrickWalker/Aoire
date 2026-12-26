@@ -49,9 +49,9 @@ function writeCache(state: unknown): void {
   }
 }
 
-async function api(init?: RequestInit): Promise<Response | null> {
+export async function api(init?: RequestInit, path = "/api/farm"): Promise<Response | null> {
   try {
-    const response = await fetch("/api/farm", {
+    const response = await fetch(path, {
       ...init,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });

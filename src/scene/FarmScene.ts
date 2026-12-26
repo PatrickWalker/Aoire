@@ -1,10 +1,10 @@
 import { Application, Container, type Ticker } from "pixi.js";
 import { counterLabel, sceneFor } from "../data/load";
-import type { FieldDef, Point, SceneData } from "../data/types";
+import type { FarmState, FieldDef, Point, SceneData } from "../data/types";
 import { stampBadge, stampNameOnBoard } from "../export/badge";
 import { capturePixels, pixelsToCanvas } from "../export/capture";
 import { floydSteinberg } from "../export/dither";
-import { Camera, fieldPose, overviewPose, type Pose } from "./camera";
+import { Camera, fieldPose, overviewPose, sectionAt, type Frame, type Pose } from "./camera";
 import { polygonArea, pointInPolygon } from "./geometry";
 import { BackgroundLayer } from "./layers/background";
 import { BacklogLayer } from "./layers/backlog";
@@ -44,7 +44,9 @@ export class FarmScene {
   private tick: ((ticker: Ticker) => void) | null = null;
   private current: SceneData;
   private viewSize: readonly [number, number] = [1600, 900];
-  private readonly camera: Camera;
+  private camera: Camera;
+  /** The template being previewed, or null when the state and field count choose. */
+  private requested: string | null = null;
   private focus: FieldDef | null = null;
 
   constructor(
@@ -54,7 +56,7 @@ export class FarmScene {
     this.current = data;
     this.toggles = defaultToggles();
     this.world.eventMode = "none";
-    this.camera = new Camera(data.map.canvas);
+    this.camera = new Camera(frameOf(data));
   }
 
   /** The farm as drawn: the template, and the fields on its slots. */
@@ -71,11 +73,43 @@ export class FarmScene {
     return this.focus;
   }
 
-  /** Fields from the far ridge down to the foreground, left to right. */
+  /** Frame-wide valley sections: 1 except on the Panorama. */
+  get sections(): number {
+    return this.data.map.sections;
+  }
+
+  /** The valley section the frame is over, counting from 0. */
+  get section(): number {
+    return sectionAt(this.camera.pose, frameOf(this.data));
+  }
+
+  /** The section a field stands in, counting from 0. */
+  sectionOf(field: FieldDef): number {
+    return Math.min(
+      this.sections - 1,
+      Math.floor(field.centre[0] / this.data.map.canvas[0]),
+    );
+  }
+
+  /** Fields section by section, each from the far ridge down to the foreground, left to right. */
   get tour(): FieldDef[] {
     return [...this.data.map.fields].sort(
-      (a, b) => a.centre[1] - b.centre[1] || a.centre[0] - b.centre[0],
+      (a, b) =>
+        this.sectionOf(a) - this.sectionOf(b) ||
+        a.centre[1] - b.centre[1] ||
+        a.centre[0] - b.centre[0],
     );
+  }
+
+  /** Turn the head to a valley section, or by a number of sections with `relative`. */
+  lookAtSection(section: number, relative = false): void {
+    if (this.focus) return;
+    const next = Math.min(
+      this.sections - 1,
+      Math.max(0, relative ? this.section + section : section),
+    );
+    this.camera.aim(overviewPose(frameOf(this.data), next), !this.toggles.motion);
+    this.frame();
   }
 
   badgeText(field: FieldDef): BadgeText {
@@ -88,11 +122,16 @@ export class FarmScene {
 
   /** Move into one pasture, or back to the window with null. */
   lookAt(field: FieldDef | null): void {
+    // Coming back to the window, stay over the section the field is in.
+    const section = field ? this.section : this.focus ? this.sectionOf(this.focus) : this.section;
     this.focus = field;
     this.status?.setFocus(field?.id ?? null);
     this.gatepost?.show(field, field ? this.badgeText(field).name : "");
-    const canvas = this.data.map.canvas;
-    this.camera.aim(field ? fieldPose(field, canvas) : overviewPose(canvas), !this.toggles.motion);
+    const frame = frameOf(this.data);
+    this.camera.aim(
+      field ? fieldPose(field, frame) : overviewPose(frame, section),
+      !this.toggles.motion,
+    );
     this.frame();
   }
 
@@ -158,11 +197,33 @@ export class FarmScene {
    * the slots of the new template, and any slot left over is open hill.
    */
   async useTemplate(id: string | null): Promise<void> {
-    const next = sceneFor(this.current.state, this.current.sprites, id);
+    this.requested = id;
+    await this.redraw(sceneFor(this.current.state, this.current.sprites, id), 0);
+  }
+
+  /**
+   * Draws a changed farm, such as after the Land Registry adds or archives a
+   * field, on the same template choice. The frame ends over the section of
+   * `focusId`, or stays over the section it was on.
+   */
+  async setFarm(state: FarmState, focusId?: string): Promise<void> {
+    const next = sceneFor(state, this.current.sprites, this.requested);
+    const focus = focusId ? next.map.fields.find((field) => field.id === focusId) : undefined;
+    const section = focus
+      ? Math.min(next.map.sections - 1, Math.floor(focus.centre[0] / next.map.canvas[0]))
+      : this.section;
+    await this.redraw(next, section);
+  }
+
+  private async redraw(next: SceneData, section: number): Promise<void> {
     this.ready = false;
     this.current = next;
     this.focus = null;
-    this.camera.aim(overviewPose(next.map.canvas), true);
+    this.status = null;
+    this.gatepost = null;
+    const frame = frameOf(next);
+    this.camera = new Camera(frame);
+    this.camera.aim(overviewPose(frame, Math.min(section, next.map.sections - 1)), true);
     await this.load();
     this.growth?.show(this.growthPreview);
     this.layout(this.viewSize[0], this.viewSize[1]);
@@ -200,14 +261,17 @@ export class FarmScene {
   private frame(): void {
     const width = this.app.screen.width;
     this.pose(this.camera.pose, width);
-    if (this.counter) this.counter.view.visible = !this.focus;
   }
 
   private pose(pose: Pose, width: number): void {
     const { scale, offset } = this.camera.transform(pose, width);
     this.world.scale.set(scale);
     this.world.position.set(offset[0], offset[1]);
-    if (this.counter) this.counter.view.visible = !this.focus;
+    if (this.counter) {
+      this.counter.view.visible = !this.focus;
+      // The tag belongs to the glass, not the hillside, so it stays in the corner.
+      this.counter.pin(pose, this.data.map.canvas);
+    }
   }
 
   setToggle(key: ToggleKey, on: boolean): void {
@@ -281,8 +345,15 @@ export class FarmScene {
       }
       return canvas;
     }
+    // The tag is pinned to the frame, so its place does not depend on the pose.
     const box = this.data.map.counter;
-    stampBadge(canvas, counterLabel(this.data.state), this.designBoxToExport(box, 800));
+    const k = 800 / this.data.map.canvas[0];
+    stampBadge(canvas, counterLabel(this.data.state), {
+      x: box.x * k,
+      y: box.y * k,
+      w: box.w * k,
+      h: box.h * k,
+    });
     return canvas;
   }
 
@@ -322,4 +393,8 @@ export class FarmScene {
   private assertReady(): void {
     if (!this.ready) throw new Error("The farm is still loading");
   }
+}
+
+function frameOf(data: SceneData): Frame {
+  return { view: data.map.canvas, world: data.map.world };
 }

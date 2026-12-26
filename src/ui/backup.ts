@@ -1,4 +1,6 @@
-import { checkFarmState } from "../data/load";
+import { loadSceneData } from "../data/load";
+import { seedRegistry } from "../data/registry";
+import { saveRegistry } from "../data/registrySync";
 import { onSyncStatus, saveFarm, type SyncStatus } from "../data/sync";
 import type { FarmScene } from "../scene/FarmScene";
 
@@ -56,9 +58,12 @@ export function backupSection(scene: FarmScene): HTMLElement {
 async function importFile(file: File, message: HTMLElement): Promise<void> {
   try {
     const raw: unknown = JSON.parse(await file.text());
-    checkFarmState(raw);
+    // Reads the file against the templates before anything is saved.
+    const imported = loadSceneData(null, raw);
     message.textContent = "importing\u2026";
     const stored = await saveFarm(raw, "import");
+    // The file's fields become the registry too, or the old list would win.
+    await saveRegistry(seedRegistry(imported.state, imported.map), true);
     message.textContent = stored ? "imported" : "imported on this device only";
     setTimeout(() => window.location.reload(), 400);
   } catch (error) {

@@ -53,15 +53,20 @@ export class BackgroundLayer {
 }
 
 function placeholderArt(map: FieldMap, title: string, capacity: number): Container {
-  const [width, height] = map.canvas;
+  const [width, height] = map.world;
+  const [frameWidth] = map.canvas;
   const art = new Container();
   const ground = new Graphics();
   ground.rect(0, 0, width, height).fill({ color: PALETTE.nearHill });
   ground.rect(0, 0, width, height * 0.3).fill({ color: PALETTE.sky });
-  for (const [x, y, w] of [[240, 70, 300], [1080, 82, 340]]) {
-    ground.roundRect(x - w / 2, y - 22, w, 44, 22).fill({ color: PALETTE.cloud });
-    ground.circle(x - w * 0.18, y - 22, 28).fill({ color: PALETTE.cloud });
-    ground.circle(x + w * 0.1, y - 30, 34).fill({ color: PALETTE.cloud });
+  for (let section = 0; section < map.sections; section++) {
+    // Each section's clouds sit well inside it, so nothing is cut at a seam.
+    for (const [x, y, w] of [[240, 70, 300], [1080, 82, 340]]) {
+      const cx = x + section * frameWidth;
+      ground.roundRect(cx - w / 2, y - 22, w, 44, 22).fill({ color: PALETTE.cloud });
+      ground.circle(cx - w * 0.18, y - 22, 28).fill({ color: PALETTE.cloud });
+      ground.circle(cx + w * 0.1, y - 30, 34).fill({ color: PALETTE.cloud });
+    }
   }
   // Three felt ridges, far to near.
   for (const [base, amp, color] of [
@@ -71,8 +76,7 @@ function placeholderArt(map: FieldMap, title: string, capacity: number): Contain
   ] as const) {
     ground.moveTo(0, height);
     for (let x = 0; x <= width; x += 20) {
-      const y = height * base + Math.sin(x / 210 + base * 9) * amp + Math.sin(x / 83) * 6;
-      ground.lineTo(x, y);
+      ground.lineTo(x, ridgeY(height, base, amp, x));
     }
     ground.lineTo(width, height).closePath().fill({ color });
   }
@@ -88,17 +92,47 @@ function placeholderArt(map: FieldMap, title: string, capacity: number): Contain
     art.addChild(pasture);
   }
 
-  const tag = new Container();
-  const text = new Text({
-    text: `PLACEHOLDER ART \u00b7 ${title} \u00b7 ${capacity} fields \u00b7 coordinates only`,
-    style: { fontFamily: FONT, fontSize: 18, fill: "#5a3a1d", letterSpacing: 0.6 },
-  });
-  const plate = new Graphics();
-  plate.roundRect(0, 0, text.width + 28, text.height + 12, (text.height + 12) / 2);
-  plate.fill({ color: 0xf6e3a1 }).stroke({ color: 0xb98a2f, width: 2 });
-  text.position.set(14, 6);
-  tag.addChild(plate, text);
-  tag.position.set(Math.round((width - tag.width) / 2), height - tag.height - 8);
-  art.addChild(tag);
+  for (let section = 0; section < map.sections; section++) {
+    const where = map.sections > 1 ? ` \u00b7 section ${section + 1} of ${map.sections}` : "";
+    const tag = new Container();
+    const text = new Text({
+      text: `PLACEHOLDER ART \u00b7 ${title}${where} \u00b7 ${capacity} fields \u00b7 coordinates only`,
+      style: { fontFamily: FONT, fontSize: 18, fill: "#5a3a1d", letterSpacing: 0.6 },
+    });
+    const plate = new Graphics();
+    plate.roundRect(0, 0, text.width + 28, text.height + 12, (text.height + 12) / 2);
+    plate.fill({ color: 0xf6e3a1 }).stroke({ color: 0xb98a2f, width: 2 });
+    text.position.set(14, 6);
+    tag.addChild(plate, text);
+    tag.position.set(
+      Math.round(section * frameWidth + (frameWidth - tag.width) / 2),
+      height - tag.height - 8,
+    );
+    art.addChild(tag);
+  }
+
+  // A cairn on the ridge where one valley section meets the next.
+  for (let section = 1; section < map.sections; section++) {
+    art.addChild(ridgeMarker(section * frameWidth, ridgeY(height, 0.3, 34, section * frameWidth)));
+  }
   return art;
+}
+
+/** Height of a felt ridge at `x`. Smooth in x, so sections join without a seam. */
+function ridgeY(height: number, base: number, amp: number, x: number): number {
+  return height * base + Math.sin(x / 210 + base * 9) * amp + Math.sin(x / 83) * 6;
+}
+
+/** Three stacked stones: a quiet marker, not a sign. */
+function ridgeMarker(x: number, y: number): Graphics {
+  const marker = new Graphics();
+  marker.ellipse(x, y + 2, 26, 8).fill({ color: PALETTE.wallDark, alpha: 0.25 });
+  marker.ellipse(x, y - 4, 20, 10).fill({ color: PALETTE.wall });
+  marker.ellipse(x - 2, y - 15, 14, 8).fill({ color: 0x9a9da0 });
+  marker.ellipse(x + 1, y - 24, 8, 6).fill({ color: PALETTE.wall });
+  marker.ellipse(x, y - 4, 20, 10).stroke({ color: PALETTE.wallDark, width: 1.5 });
+  marker.ellipse(x - 2, y - 15, 14, 8).stroke({ color: PALETTE.wallDark, width: 1.5 });
+  marker.ellipse(x + 1, y - 24, 8, 6).stroke({ color: PALETTE.wallDark, width: 1.5 });
+  marker.eventMode = "none";
+  return marker;
 }

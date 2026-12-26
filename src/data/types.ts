@@ -21,8 +21,16 @@ export type FieldDepth = "far" | "mid" | "foreground";
 export interface FieldState {
   /** Name to show, such as "Life admin". Defaults to the slot's own name. */
   name?: string;
-  /** Slot in the template this field stands on. Defaults to the key, then the next free slot. */
+  /** Slot in the template this field stands on. Defaults to the place, then the key, then the next free slot. */
   slot?: string;
+  /**
+   * The nth slot of whichever template is drawn, counting from 0. The Land
+   * Registry uses it so a field keeps its pasture when it is archived next
+   * door, and the farm grows into a larger template when a high place is used.
+   */
+  place?: number;
+  /** A short line about the field, such as a theme. Shown on its card. */
+  note?: string;
   /** Prop that makes the field recognisable by sight. */
   landmark?: LandmarkKind;
   /** Roaming sheep. The scene draws at most three. */
@@ -65,6 +73,8 @@ export interface FieldDef {
   id: string;
   /** The template slot it stands on. */
   slot: string;
+  /** The slot's place in the template's order, counting from 0. */
+  order: number;
   name: string;
   centre: Point;
   /** Safe interior, inside the stone walls. */
@@ -107,7 +117,10 @@ export interface Template {
   id: string;
   title: string;
   background: Background;
+  /** The 16:9 frame the camera looks through, in design pixels. */
   canvas: readonly [number, number];
+  /** How many frame-wide valley sections are stitched side by side. */
+  sections: number;
   sourceScale: number;
   /** Every slot, in the order unplaced fields are given them. */
   slots: readonly FieldDef[];
@@ -119,7 +132,12 @@ export interface Template {
 
 /** A template with the state's fields standing on its slots. */
 export interface FieldMap {
+  /** The 16:9 frame the camera looks through, in design pixels. */
   canvas: readonly [number, number];
+  /** The whole hillside: `sections` frames wide. */
+  world: readonly [number, number];
+  /** Frame-wide valley sections, 1 for every template but the Panorama. */
+  sections: number;
   /** Scale from the template's 1280×720 source pixels into the design frame. */
   sourceScale: number;
   background: Background;
@@ -137,6 +155,8 @@ export interface TemplateInfo {
   id: string;
   title: string;
   capacity: number;
+  /** Frame-wide valley sections. */
+  sections: number;
   placeholder: boolean;
   /** True when the template was chosen from the field count. */
   auto: boolean;
