@@ -30,6 +30,7 @@ export function landmarkOf(field: FieldDef, data: SceneData): Landmark | null {
   const kind = data.state.fields[field.id]?.landmark;
   const at = field.landmark;
   if (!kind || !at) return null;
+  if (!data.sprites.sprites[landmarkFile(kind)]) return null;
   const { rx, ry, lift } = FOOTPRINTS[kind];
   return { kind, at, block: { kind: "ellipse", c: [at[0], at[1] - lift], rx, ry } };
 }

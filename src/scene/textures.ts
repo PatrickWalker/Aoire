@@ -28,6 +28,7 @@ export async function loadTextures(
   const pen = textures.get("pen-gated.png");
   if (!pen) throw new Error("Missing pen-gated.png");
   const split = await splitPen(pen);
+  textures.set("pen-gated.png", split.cleaned);
   textures.set(PEN_BACK, split.back);
   textures.set(PEN_FRONT, split.front);
   return textures;
@@ -86,18 +87,60 @@ export function foregroundTexture(url: string, mapHeight: number, top: number): 
   });
 }
 
-async function splitPen(texture: Texture): Promise<{ back: Texture; front: Texture }> {
+async function splitPen(texture: Texture): Promise<{ cleaned: Texture; back: Texture; front: Texture }> {
   const image = await loadImage(spriteUrl("pen-gated.png"));
   const width = image.naturalWidth || texture.width;
   const height = image.naturalHeight || texture.height;
+  const cleaned = quietPenCanvas(image, width, height);
   return {
-    back: Texture.from(slicePen(image, width, height, 0, PEN_SPLIT_Y + PEN_OVERLAP)),
-    front: Texture.from(slicePen(image, width, height, PEN_SPLIT_Y - PEN_OVERLAP, height)),
+    cleaned: Texture.from(cleaned),
+    back: Texture.from(slicePen(cleaned, width, height, 0, PEN_SPLIT_Y + PEN_OVERLAP)),
+    front: Texture.from(slicePen(cleaned, width, height, PEN_SPLIT_Y - PEN_OVERLAP, height)),
   };
 }
 
+/** Softens the pale inner rim so the stone wall sits cleanly on the felt. */
+function quietPenCanvas(image: HTMLImageElement, width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Could not read the pen sprite");
+  context.drawImage(image, 0, 0);
+  const pixels = context.getImageData(0, 0, width, height);
+  const data = pixels.data;
+  const alphaAt = (x: number, y: number): number => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return 0;
+    return data[(y * width + x) * 4 + 3];
+  };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const a = data[i + 3];
+      if (a < 12) continue;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      if (lum < 168) continue;
+      const open =
+        alphaAt(x - 1, y) < 12 ||
+        alphaAt(x + 1, y) < 12 ||
+        alphaAt(x, y - 1) < 12 ||
+        alphaAt(x, y + 1) < 12;
+      if (!open) continue;
+      data[i] = Math.round(r * 0.55 + 118 * 0.45);
+      data[i + 1] = Math.round(g * 0.55 + 114 * 0.45);
+      data[i + 2] = Math.round(b * 0.55 + 108 * 0.45);
+      data[i + 3] = Math.round(a * (lum > 210 ? 0.35 : 0.62));
+    }
+  }
+  context.putImageData(pixels, 0, 0);
+  return canvas;
+}
+
 function slicePen(
-  image: HTMLImageElement,
+  image: HTMLCanvasElement,
   width: number,
   height: number,
   y0: number,
