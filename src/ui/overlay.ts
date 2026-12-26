@@ -7,6 +7,7 @@ import { TOGGLE_KEYS, type ToggleKey } from "../scene/toggles";
 import { downloadCanvas } from "../export/capture";
 import { backupSection } from "./backup";
 import { landRegistry, type Farm } from "./registry";
+import { shepherding } from "./shepherd";
 
 interface Inspected {
   id: string;
@@ -170,6 +171,13 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
     if (field) view(field);
   });
 
+  // Shepherding redraws the pasture, then steps back out into it.
+  const shepherd = shepherding(scene, farm, (focusId) => {
+    redrawn();
+    const field = focusId ? scene.tour.find((entry) => entry.id === focusId) : undefined;
+    if (field) view(field);
+  });
+
   const step = (by: number) => {
     const current = scene.focused;
     if (!current) return;
@@ -178,7 +186,7 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
     view(tour[(index + by + tour.length) % tour.length]);
   };
 
-  bar.append(chip, evening, registry.button, savePng, saveEink);
+  bar.append(chip, evening, registry.button, shepherd.ridgeButton, savePng, saveEink);
   controls.append(panel, nav, sectionBar, bar);
 
   const card = document.createElement("aside");
@@ -197,7 +205,18 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
   close.type = "button";
   close.className = "close";
   close.textContent = "Close";
-  card.append(eyebrow, heading, aside, active, penned, pasture, status, close);
+  const shepherdField = document.createElement("button");
+  shepherdField.type = "button";
+  shepherdField.textContent = "Shepherd";
+  shepherdField.title = "Add, bring home, or let go of sheep in this field";
+  shepherdField.setAttribute("aria-haspopup", "dialog");
+  shepherdField.addEventListener("click", () => {
+    if (!inspected) return;
+    const id = inspected.id;
+    clear();
+    shepherd.open(id);
+  });
+  card.append(eyebrow, heading, aside, active, penned, pasture, status, shepherdField, close);
 
   let inspected: Inspected | null = null;
 
@@ -223,7 +242,7 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
 
   close.addEventListener("click", clear);
 
-  root.append(controls, card, registry.dialog);
+  root.append(controls, card, registry.dialog, shepherd.dialog);
 
   let press: { id: number; x: number; y: number; lastX: number; lastY: number; dragged: boolean } | null = null;
   const pointers = new Map<number, { x: number; y: number }>();
@@ -348,6 +367,10 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
   window.addEventListener("resize", placeCard);
   window.addEventListener("keydown", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape" && shepherd.isOpen()) {
+      shepherd.close();
+      return;
+    }
     if (event.key === "Escape" && registry.isOpen()) {
       registry.close();
       return;
@@ -356,6 +379,7 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
     const target = event.target;
     if (
       registry.isOpen() ||
+      shepherd.isOpen() ||
       (target instanceof HTMLElement &&
         (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)))
     ) {

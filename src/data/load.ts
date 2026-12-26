@@ -2,7 +2,8 @@ import { isLandmarkKind } from "../scene/landmarks";
 import { pointInPolygon } from "../scene/geometry";
 import spriteJson from "./sprites.json";
 import stateJson from "./state-v3.json";
-import { type Registry, composeFarm } from "./registry";
+import { type Registry, drawnFarm } from "./registry";
+import { reconcile } from "./shepherd";
 import { TEMPLATE_FILES } from "./templates";
 import {
   FIELD_STATUSES,
@@ -18,6 +19,7 @@ import {
   type PenSpot,
   type Point,
   type RoamSlot,
+  type Sheep,
   type SceneData,
   type SpriteManifest,
   type SpriteSpec,
@@ -48,9 +50,7 @@ export function loadSceneData(
   rawState: unknown = stateJson,
   registry?: Registry | null,
 ): SceneData {
-  const base = parseFarmState(rawState);
-  const state = registry ? composeFarm(base, registry) : base;
-  return sceneFor(state, parseSpriteManifest(spriteJson), requested);
+  return sceneFor(drawnFarm(parseFarmState(rawState), registry ?? null), parseSpriteManifest(spriteJson), requested);
 }
 
 /** The state as the farm file wrote it, before any Land Registry is applied. */
@@ -241,11 +241,38 @@ function parseFarmState(raw: unknown): FarmState {
     fields[id] = parseFieldState(value, `state.fields.${id}`);
   }
   const state: FarmState = { backlog, fields };
+  if (record.ridge != null) {
+    if (!Array.isArray(record.ridge)) throw new Error("state.ridge must be an array");
+    state.ridge = record.ridge.map((entry, index) => parseSheep(entry, `state.ridge[${index}]`));
+  }
   if (record.template != null) {
     if (typeof record.template !== "string") throw new Error("state.template must be a string");
     state.template = record.template;
   }
-  return state;
+  return reconcile(state);
+}
+
+function parseSheep(raw: unknown, label: string): Sheep {
+  const record = asRecord(raw, label);
+  const text = (value: unknown, name: string): string => {
+    if (typeof value !== "string" || !value.trim()) throw new Error(`${label}.${name} must be a non-empty string`);
+    return value.trim();
+  };
+  const sheep: Sheep = { id: text(record.id, "id"), title: text(record.title, "title"), home: text(record.home, "home") };
+  if (record.deadline != null) {
+    const deadline = asRecord(record.deadline, `${label}.deadline`);
+    const date = text(deadline.date, "deadline.date");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
+      throw new Error(`${label}.deadline.date must be YYYY-MM-DD`);
+    }
+    sheep.deadline = { date, why: text(deadline.why, "deadline.why") };
+  }
+  if (record.horizon != null) sheep.horizon = text(record.horizon, "horizon");
+  if (record.stuck != null) {
+    const stuck = asRecord(record.stuck, `${label}.stuck`);
+    sheep.stuck = typeof stuck.note === "string" && stuck.note.trim() ? { note: stuck.note.trim() } : {};
+  }
+  return sheep;
 }
 
 function parseFieldState(raw: unknown, label: string): FieldState {
@@ -271,6 +298,10 @@ function parseFieldState(raw: unknown, label: string): FieldState {
     status.push(entry as FieldStatus);
   });
   const state: FieldState = { active, penned, untended: untended ?? 0, status };
+  if (record.sheep != null) {
+    if (!Array.isArray(record.sheep)) throw new Error(`${label}.sheep must be an array`);
+    state.sheep = record.sheep.map((entry, index) => parseSheep(entry, `${label}.sheep[${index}]`));
+  }
   if (record.name != null) {
     if (typeof record.name !== "string" || !record.name.trim()) {
       throw new Error(`${label}.name must be a non-empty string`);

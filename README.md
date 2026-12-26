@@ -22,6 +22,16 @@ Aoire is a small farm for looking at work instead of a list. Each walled field i
 
 The view keeps a 16:9 frame. Everything is placed in a 1600×900 design space. The felt panorama itself is 1280×720 and is scaled up to that frame. Depth scales the side-on sprites: far slopes around 0.55, mid fields around 0.7, foreground 1.0.
 
+## Shepherding
+
+Tap a field once you are out in it, then **Shepherd**. The **Ridge** button in the bar opens the upper open ridge.
+
+- **Add a sheep** with a short title and what home (done) looks like. Optionally add a real deadline (a date and a reason it is real) and a rough horizon. A pasture holds three; a fourth waits on the ridge, uncounted.
+- A sheep with a real deadline within 7 days, or overdue, puts the fox on the wall. It leaves when that sheep is penned, let go, or its date is further out.
+- **Bring home** pens it. **Stuck in mud** toggles blocked with an optional note. **To the ridge** and **Pull into pasture** move it between the two. **Let go** drops it with no fuss. **Tend field** resets the overgrowth and lifts the mist.
+
+In the state, a field with a `sheep` list takes its `active` count and its `mud` and `fox` flags from it. `ridge` lists the sheep on the upper ridge. A field with no `sheep` list is still a plain count; its sheep show as unnamed the first time you shepherd it.
+
 ## Run it
 
 ```bash

@@ -1,4 +1,5 @@
 import { Container, Sprite, type Texture } from "pixi.js";
+import { ridgeCount } from "../../data/shepherd";
 import type { SceneData } from "../../data/types";
 import { hashString, mulberry32, pointInPolygon } from "../geometry";
 import { fieldDisplayWidth, requireSpec, spriteFrom } from "../textures";
@@ -27,8 +28,9 @@ export class BacklogLayer {
     this.alpha = hill.alpha;
     const specA = requireSpec(data.sprites, "sheep-1.png");
     const specB = requireSpec(data.sprites, "sheep-2.png");
-    const rng = mulberry32(hashString(`backlog-${data.state.backlog}`));
-    const points = placeSheep(data.state.backlog, hill.polygon, hill.suggestedSheep, rng);
+    const total = ridgeCount(data.state);
+    const rng = mulberry32(hashString(`backlog-${total}`));
+    const points = placeSheep(total, hill.polygon, hill.suggestedSheep, rng);
     const width = fieldDisplayWidth(specA, hill.scale / specA.baseScale);
     points.forEach((point, index) => {
       const spec = index % 2 === 0 ? specA : specB;

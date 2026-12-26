@@ -18,6 +18,28 @@ export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
 
 export type FieldDepth = "far" | "mid" | "foreground";
 
+/** A deadline that is real: it has a date and a reason. No reason, no fox. */
+export interface Deadline {
+  /** Calendar day, YYYY-MM-DD. */
+  date: string;
+  /** Why it is real, in a few words. */
+  why: string;
+}
+
+/** One piece of work, as a sheep. */
+export interface Sheep {
+  id: string;
+  /** Short title. */
+  title: string;
+  /** What "home" (done) looks like. */
+  home: string;
+  deadline?: Deadline;
+  /** A rough horizon, such as "this season". Not a deadline, so no fox. */
+  horizon?: string;
+  /** Stuck in the mud. The note says what is in the way. */
+  stuck?: { note?: string };
+}
+
 export interface FieldState {
   /** Name to show, such as "Life admin". Defaults to the slot's own name. */
   name?: string;
@@ -33,8 +55,15 @@ export interface FieldState {
   note?: string;
   /** Prop that makes the field recognisable by sight. */
   landmark?: LandmarkKind;
-  /** Roaming sheep. The scene draws at most three. */
+  /** Roaming sheep. The scene draws at most three. Counted from `sheep` once the field has one. */
   active: number;
+  /**
+   * The sheep out in this field, once it is shepherded by name. A field
+   * without this list is a plain count. When the list is there it decides
+   * `active`, the mud flag (any sheep stuck), and the fox flag (any real
+   * deadline that is close or overdue).
+   */
+  sheep?: Sheep[];
   /** Sheep shipped into the stone pen this week. */
   penned: number;
   /**
@@ -50,6 +79,8 @@ export interface FarmState {
   template?: string;
   /** Faint, uncounted sheep on the open hill. */
   backlog: number;
+  /** Named sheep parked on the upper open ridge. Drawn with the backlog, never counted as active. */
+  ridge?: Sheep[];
   fields: Readonly<Record<string, FieldState>>;
 }
 

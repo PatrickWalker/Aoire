@@ -3,6 +3,7 @@
 // counts and status stay in the farm state; the registry only decides the
 // list of pastures, so the two can change on their own.
 
+import { reconcile } from "./shepherd";
 import type { FarmState, FieldMap, FieldState } from "./types";
 
 export const NAME_MAX = 40;
@@ -62,6 +63,11 @@ export function composeFarm(state: FarmState, registry: Registry): FarmState {
     fields[entry.id] = base;
   }
   return { ...state, fields };
+}
+
+/** What the scene draws: the registry laid over the farm, then the shepherding worked out. */
+export function drawnFarm(base: FarmState, registry: Registry | null): FarmState {
+  return reconcile(registry ? composeFarm(base, registry) : base);
 }
 
 export function parseRegistry(raw: unknown): Registry {
