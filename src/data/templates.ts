@@ -1,5 +1,6 @@
 import hillside from "./templates/hillside.json";
 import jumbo from "./templates/jumbo.json";
+import panorama from "./templates/panorama.json";
 import smallholding from "./templates/smallholding.json";
 import valley from "./templates/valley.json";
 
@@ -9,4 +10,4 @@ import valley from "./templates/valley.json";
  * one chosen automatically. To add a template, put its JSON in `templates/`
  * and list it here. See the README.
  */
-export const TEMPLATE_FILES: readonly unknown[] = [smallholding, hillside, valley, jumbo];
+export const TEMPLATE_FILES: readonly unknown[] = [smallholding, hillside, valley, jumbo, panorama];

@@ -6,6 +6,7 @@ import { growthPreviewLabel, pastureLine, pastureStage } from "../scene/pasture"
 import { TOGGLE_KEYS, type ToggleKey } from "../scene/toggles";
 import { downloadCanvas } from "../export/capture";
 import { backupSection } from "./backup";
+import { landRegistry, type Farm } from "./registry";
 
 interface Inspected {
   id: string;
@@ -17,7 +18,7 @@ const WINDOW_LABEL = "Aoire hillside. Click a field to step out into it.";
 const TAP_SLOP = 10;
 const SWIPE = 48;
 
-export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
+export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): void {
   const controls = document.createElement("div");
   controls.className = "controls";
 
@@ -81,6 +82,36 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     navButton("Next ›", "Next field", () => step(1)),
   );
 
+  const sectionBar = document.createElement("div");
+  sectionBar.className = "bar sections";
+  sectionBar.setAttribute("role", "group");
+  sectionBar.setAttribute("aria-label", "Valley sections");
+  let painted = "";
+  const paintSections = () => {
+    const count = scene.sections;
+    const here = scene.section;
+    const key = `${count}:${here}:${scene.focused ? "in" : "out"}`;
+    if (key === painted) return;
+    painted = key;
+    sectionBar.hidden = count < 2 || scene.focused !== null;
+    sectionBar.replaceChildren(
+      navButton("\u2039", "Section to the left", () => scene.lookAtSection(-1, true)),
+    );
+    for (let section = 0; section < count; section++) {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "section-dot";
+      dot.textContent = String(section + 1);
+      dot.title = `Valley section ${section + 1}`;
+      dot.setAttribute("aria-label", `Valley section ${section + 1} of ${count}`);
+      dot.setAttribute("aria-pressed", section === here ? "true" : "false");
+      dot.addEventListener("click", () => scene.lookAtSection(section));
+      sectionBar.append(dot);
+    }
+    sectionBar.append(navButton("\u203a", "Section to the right", () => scene.lookAtSection(1, true)));
+  };
+  scene.app.ticker.add(paintSections);
+
   const closeUp = document.createElement("button");
   closeUp.type = "button";
   closeUp.className = "toggle";
@@ -109,15 +140,35 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     );
   };
 
-  panel.append(
+  const buildTemplates = () =>
     templateControl(scene, async (id) => {
       clear();
       await scene.useTemplate(id);
       view(null);
       lastViewed = scene.tour[0] ?? lastViewed;
       evening.hidden = scene.tour.length === 0;
-    }),
-  );
+      painted = "";
+    });
+  let templates = buildTemplates();
+  panel.append(templates);
+
+  // Called once the Land Registry has redrawn the hillside.
+  const redrawn = () => {
+    clear();
+    nav.hidden = true;
+    closeUp.setAttribute("aria-pressed", "false");
+    scene.app.canvas.setAttribute("aria-label", WINDOW_LABEL);
+    lastViewed = scene.tour[0] ?? lastViewed;
+    evening.hidden = scene.tour.length === 0;
+    const fresh = buildTemplates();
+    templates.replaceWith(fresh);
+    templates = fresh;
+    painted = "";
+  };
+  const registry = landRegistry(scene, farm, redrawn, (id) => {
+    const field = scene.tour.find((entry) => entry.id === id);
+    if (field) view(field);
+  });
 
   const step = (by: number) => {
     const current = scene.focused;
@@ -127,8 +178,8 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     view(tour[(index + by + tour.length) % tour.length]);
   };
 
-  bar.append(chip, evening, savePng, saveEink);
-  controls.append(panel, nav, bar);
+  bar.append(chip, evening, registry.button, savePng, saveEink);
+  controls.append(panel, nav, sectionBar, bar);
 
   const card = document.createElement("aside");
   card.className = "card";
@@ -136,6 +187,8 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
   const eyebrow = document.createElement("p");
   eyebrow.className = "eyebrow";
   const heading = document.createElement("h2");
+  const aside = document.createElement("p");
+  aside.className = "note";
   const active = document.createElement("p");
   const penned = document.createElement("p");
   const pasture = document.createElement("p");
@@ -144,7 +197,7 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
   close.type = "button";
   close.className = "close";
   close.textContent = "Close";
-  card.append(eyebrow, heading, active, penned, pasture, status, close);
+  card.append(eyebrow, heading, aside, active, penned, pasture, status, close);
 
   let inspected: Inspected | null = null;
 
@@ -170,7 +223,7 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
 
   close.addEventListener("click", clear);
 
-  root.append(controls, card);
+  root.append(controls, card, registry.dialog);
 
   let press: { id: number; x: number; y: number; lastX: number; lastY: number; dragged: boolean } | null = null;
   const pointers = new Map<number, { x: number; y: number }>();
@@ -260,6 +313,8 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     const state: FieldState | undefined = scene.data.state.fields[field.id];
     eyebrow.textContent = field.id;
     heading.textContent = field.name;
+    aside.textContent = state?.note ?? "";
+    aside.hidden = !state?.note;
     const sheep = state?.active ?? 0;
     active.textContent = sheep === 1 ? "1 active sheep" : `${sheep} active sheep`;
     const shipped = state?.penned ?? 0;
@@ -279,6 +334,11 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     "wheel",
     (event) => {
       event.preventDefault();
+      if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+        // A sideways scroll turns the head along the valley.
+        scene.pan(-event.deltaX, 0);
+        return;
+      }
       const factor = event.deltaY < 0 ? 1.08 : 1 / 1.08;
       scene.zoomAt(factor, event.clientX, event.clientY);
     },
@@ -288,12 +348,28 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
   window.addEventListener("resize", placeCard);
   window.addEventListener("keydown", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape" && registry.isOpen()) {
+      registry.close();
+      return;
+    }
+    // Typing a name must not step through the fields.
+    const target = event.target;
+    if (
+      registry.isOpen() ||
+      (target instanceof HTMLElement &&
+        (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)))
+    ) {
+      return;
+    }
     if (event.key === "Escape") {
       if (!card.hidden) clear();
       else if (scene.focused) view(null);
     } else if (scene.focused && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
       event.preventDefault();
       step(event.key === "ArrowLeft" ? -1 : 1);
+    } else if (!scene.focused && scene.sections > 1 && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      event.preventDefault();
+      scene.lookAtSection(event.key === "ArrowLeft" ? -1 : 1, true);
     }
   });
 }

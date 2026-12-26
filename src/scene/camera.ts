@@ -14,12 +14,31 @@ const MIN_ZOOM = 1;
 const OVERVIEW_MAX_ZOOM = 2.35;
 const SECONDS = 0.8;
 
-export function overviewPose(canvas: readonly [number, number]): Pose {
-  return { x: canvas[0] / 2, y: canvas[1] / 2, zoom: 1 };
+/** What the camera looks through, and the hillside it can travel along. */
+export interface Frame {
+  /** The 16:9 frame, in design pixels. */
+  view: readonly [number, number];
+  /** The whole hillside, one frame wide per valley section. */
+  world: readonly [number, number];
+}
+
+/** One valley section, filling the frame. */
+export function overviewPose(frame: Frame, section = 0): Pose {
+  return clampPose(
+    { x: frame.view[0] * (section + 0.5), y: frame.view[1] / 2, zoom: 1 },
+    frame,
+  );
+}
+
+/** Which valley section the middle of the frame is over. */
+export function sectionAt(pose: Pose, frame: Frame): number {
+  const sections = Math.max(1, Math.round(frame.world[0] / frame.view[0]));
+  return Math.min(sections - 1, Math.max(0, Math.floor(pose.x / frame.view[0])));
 }
 
 /** Frames one pasture closely, with a little hillside around it. */
-export function fieldPose(field: FieldDef, canvas: readonly [number, number]): Pose {
+export function fieldPose(field: FieldDef, frame: Frame): Pose {
+  const canvas = frame.view;
   const [minX, minY, maxX, maxY] = field.bounds;
   const zoom = Math.min(
     MAX_ZOOM,
@@ -28,18 +47,18 @@ export function fieldPose(field: FieldDef, canvas: readonly [number, number]): P
   );
   return clampPose(
     { x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom: Math.max(1.35, zoom) },
-    canvas,
+    frame,
   );
 }
 
 /** Keeps the frame on the painted picture. */
-export function clampPose(pose: Pose, canvas: readonly [number, number]): Pose {
+export function clampPose(pose: Pose, frame: Frame): Pose {
   const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, pose.zoom));
-  const halfW = canvas[0] / zoom / 2;
-  const halfH = canvas[1] / zoom / 2;
+  const halfW = frame.view[0] / zoom / 2;
+  const halfH = frame.view[1] / zoom / 2;
   return {
-    x: Math.min(canvas[0] - halfW, Math.max(halfW, pose.x)),
-    y: Math.min(canvas[1] - halfH, Math.max(halfH, pose.y)),
+    x: Math.min(frame.world[0] - halfW, Math.max(halfW, pose.x)),
+    y: Math.min(frame.world[1] - halfH, Math.max(halfH, pose.y)),
     zoom,
   };
 }
@@ -51,8 +70,8 @@ export class Camera {
   private current: Pose;
   private progress = 1;
 
-  constructor(private readonly canvas: readonly [number, number]) {
-    this.from = this.to = this.current = overviewPose(canvas);
+  constructor(private readonly frame: Frame) {
+    this.from = this.to = this.current = overviewPose(frame);
   }
 
   get pose(): Pose {
@@ -70,7 +89,7 @@ export class Camera {
 
   aim(pose: Pose, instant: boolean): void {
     this.from = this.current;
-    this.to = clampPose(pose, this.canvas);
+    this.to = clampPose(pose, this.frame);
     this.progress = instant ? 1 : 0;
     if (instant) this.current = this.to;
   }
@@ -84,7 +103,7 @@ export class Camera {
         y: this.current.y - dy,
         zoom: Math.min(maxZoom, this.current.zoom),
       },
-      this.canvas,
+      this.frame,
     );
     this.from = this.to = this.current = next;
     this.progress = 1;
@@ -100,7 +119,7 @@ export class Camera {
         y: at[1] + (this.current.y - at[1]) * (this.current.zoom / zoom),
         zoom,
       },
-      this.canvas,
+      this.frame,
     );
     this.from = this.to = this.current = next;
     this.progress = 1;
@@ -118,15 +137,15 @@ export class Camera {
         y: mix(this.from.y, this.to.y),
         zoom: mix(this.from.zoom, this.to.zoom),
       },
-      this.canvas,
+      this.frame,
     );
   }
 
   /** Scale and offset that show `pose` in a frame `width` pixels wide. */
   transform(pose: Pose, width: number): { scale: number; offset: Point } {
-    const base = width / this.canvas[0];
+    const base = width / this.frame.view[0];
     const scale = base * pose.zoom;
-    const height = this.canvas[1] * base;
+    const height = this.frame.view[1] * base;
     return { scale, offset: [width / 2 - pose.x * scale, height / 2 - pose.y * scale] };
   }
 }
