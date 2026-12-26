@@ -1,5 +1,6 @@
 import { Application } from "pixi.js";
 import { loadSceneData } from "./data/load";
+import { loadFarm } from "./data/sync";
 import { FarmScene } from "./scene/FarmScene";
 import "./style.css";
 import { mountOverlay } from "./ui/overlay";
@@ -10,7 +11,16 @@ async function main(): Promise<void> {
   if (!stage || !overlay) throw new Error("Aoire is missing its page shell");
 
   // ?template=valley previews another template without touching the state.
-  const data = loadSceneData(new URLSearchParams(window.location.search).get("template"));
+  const requested = new URLSearchParams(window.location.search).get("template");
+  const loaded = await loadFarm();
+  let data;
+  try {
+    data = loadSceneData(requested, loaded.state ?? undefined);
+  } catch (error) {
+    // A stored copy that no longer fits the templates must not blank the farm.
+    console.warn("Stored farm state was not usable; showing the sample", error);
+    data = loadSceneData(requested);
+  }
   const app = new Application();
   await app.init({
     width: data.map.canvas[0],

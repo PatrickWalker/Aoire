@@ -5,6 +5,7 @@ import type { FarmScene } from "../scene/FarmScene";
 import { growthPreviewLabel, pastureLine, pastureStage } from "../scene/pasture";
 import { TOGGLE_KEYS, type ToggleKey } from "../scene/toggles";
 import { downloadCanvas } from "../export/capture";
+import { backupSection } from "./backup";
 
 interface Inspected {
   id: string;
@@ -28,6 +29,7 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene): void {
     panel.append(layerToggle(scene, key));
     if (key === "fog") panel.append(growthToggle(scene));
   }
+  panel.append(backupSection(scene));
 
   const bar = document.createElement("div");
   bar.className = "bar";

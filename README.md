@@ -35,7 +35,7 @@ Open the local URL Vite prints. `npm run build` typechecks and writes `dist/`.
 
 Aoire is a static Vite build served by Cloudflare Workers Static Assets.
 
-**Cloudflare Workers Builds.** In the Cloudflare dashboard, go to **Workers & Pages** → **Create** → **Import repository** and connect `PatrickWalker/Aoire`. Set the build command to `npm run build` and the deploy command to `npx wrangler deploy`. Pushes to `main` deploy production; pull requests get preview URLs.
+**Cloudflare Workers Builds.** In the Cloudflare dashboard, go to **Workers & Pages** → **Create** → **Import repository** and connect `PatrickWalker/Aoire`. Set the build command to `npm run build` and the deploy command to `npx wrangler deploy`. Pushes to `main` deploy production. Preview URLs are switched off in `wrangler.jsonc` for now.
 
 **Manual deploy.** From a machine logged into the Cloudflare account:
 
@@ -43,9 +43,24 @@ Aoire is a static Vite build served by Cloudflare Workers Static Assets.
 npm run deploy
 ```
 
-Preview URLs are public unless Cloudflare Access is configured.
-
 `aoire.app` is the production custom domain. Point `www.aoire.app` at it with a redirect after the zone is ready.
+
+## Saved farm state
+
+The Worker in `src/worker.ts` answers `/api/farm`; every other path is a static asset. State lives in the Cloudflare D1 database `aoire` (binding `DB`, schema in `migrations/`).
+
+- `GET /api/farm` returns `{ state, version }`. `state` is `null` while the farm is empty, and the page then shows the bundled sample.
+- `PUT /api/farm` takes `{ state, version, source }`. `version` must be the one last read; if someone else wrote first the answer is `409` with the current copy, so a phone and a laptop never silently overwrite each other. Every accepted write is also kept in `farm_history`.
+- The page loads from `/api/farm`, then the last copy cached in `localStorage`, then the sample. Under `npm run dev` there is no Worker, so it runs on the cache and the sample and says "this device only".
+- The Aoire panel shows a quiet sync line and has **Export JSON** / **Import JSON**. Import checks the file against the field map before it saves.
+
+**Before the first deploy**, apply the migration to the real database (once, and again for any new file in `migrations/`):
+
+```bash
+npx wrangler d1 migrations apply aoire --remote
+```
+
+Try it locally with `npx wrangler d1 migrations apply aoire --local` then `npx wrangler dev`.
 
 ## Layout
 

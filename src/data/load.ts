@@ -42,8 +42,13 @@ function templates(): readonly Template[] {
  * override, such as `?template=valley`. Without one, the state's own
  * `template` is used, and without that the field count decides.
  */
-export function loadSceneData(requested?: string | null): SceneData {
-  return sceneFor(parseFarmState(stateJson), parseSpriteManifest(spriteJson), requested);
+export function loadSceneData(requested?: string | null, rawState: unknown = stateJson): SceneData {
+  return sceneFor(parseFarmState(rawState), parseSpriteManifest(spriteJson), requested);
+}
+
+/** Throws a readable error when `raw` is not a farm state some template can draw. */
+export function checkFarmState(raw: unknown): void {
+  loadSceneData(null, raw);
 }
 
 /** The same farm on a different template, for previews. */
