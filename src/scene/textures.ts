@@ -113,26 +113,57 @@ function quietPenCanvas(image: HTMLImageElement, width: number, height: number):
     if (x < 0 || y < 0 || x >= width || y >= height) return 0;
     return data[(y * width + x) * 4 + 3];
   };
+  const nearOpen = (x: number, y: number, radius: number): boolean => {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        if (alphaAt(x + dx, y + dy) < 12) return true;
+      }
+    }
+    return false;
+  };
+  const stoneAt = (x: number, y: number): [number, number, number] | null => {
+    let best: [number, number, number] | null = null;
+    let bestLum = 999;
+    for (let dy = -6; dy <= 6; dy++) {
+      for (let dx = -6; dx <= 6; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const i = (ny * width + nx) * 4;
+        if (data[i + 3] < 240) continue;
+        const lum = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+        if (lum >= bestLum || lum > 118) continue;
+        bestLum = lum;
+        best = [data[i], data[i + 1], data[i + 2]];
+      }
+    }
+    return best;
+  };
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
       const a = data[i + 3];
       if (a < 12) continue;
+      if (!nearOpen(x, y, 4)) continue;
       const r = data[i];
       const g = data[i + 1];
       const b = data[i + 2];
       const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      if (lum < 168) continue;
-      const open =
-        alphaAt(x - 1, y) < 12 ||
-        alphaAt(x + 1, y) < 12 ||
-        alphaAt(x, y - 1) < 12 ||
-        alphaAt(x, y + 1) < 12;
-      if (!open) continue;
-      data[i] = Math.round(r * 0.55 + 118 * 0.45);
-      data[i + 1] = Math.round(g * 0.55 + 114 * 0.45);
-      data[i + 2] = Math.round(b * 0.55 + 108 * 0.45);
-      data[i + 3] = Math.round(a * (lum > 210 ? 0.35 : 0.62));
+      const stone = stoneAt(x, y);
+      const fringe = a < 236;
+      if (!fringe && lum < 128) continue;
+      if (stone) {
+        data[i] = Math.round(r * 0.18 + stone[0] * 0.82);
+        data[i + 1] = Math.round(g * 0.18 + stone[1] * 0.82);
+        data[i + 2] = Math.round(b * 0.18 + stone[2] * 0.82);
+      } else {
+        data[i] = Math.round(r * 0.25 + 78 * 0.75);
+        data[i + 1] = Math.round(g * 0.25 + 74 * 0.75);
+        data[i + 2] = Math.round(b * 0.25 + 68 * 0.75);
+      }
+      if (fringe) data[i + 3] = Math.round(a * (nearOpen(x, y, 1) ? 0.18 : 0.42));
+      else if (lum > 160) data[i + 3] = Math.round(a * 0.78);
     }
   }
   context.putImageData(pixels, 0, 0);
