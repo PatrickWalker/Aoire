@@ -1,10 +1,11 @@
 import { isLandmarkKind } from "../scene/landmarks";
 import { pointInPolygon } from "../scene/geometry";
-import fieldMapJson from "./field-map.json";
 import spriteJson from "./sprites.json";
 import stateJson from "./state-v3.json";
+import { TEMPLATE_FILES } from "./templates";
 import {
   FIELD_STATUSES,
+  type Background,
   type CounterBox,
   type FarmState,
   type FieldDef,
@@ -19,6 +20,7 @@ import {
   type SceneData,
   type SpriteManifest,
   type SpriteSpec,
+  type Template,
   type TextArea,
 } from "./types";
 
@@ -27,11 +29,149 @@ const DESIGN: readonly [number, number] = [1600, 900];
 const SOURCE: readonly [number, number] = [1280, 720];
 const SOURCE_SCALE = DESIGN[0] / SOURCE[0];
 
-export function loadSceneData(): SceneData {
-  const map = parseFieldMap(fieldMapJson);
-  const state = parseFarmState(stateJson, map);
-  const sprites = parseSpriteManifest(spriteJson);
-  return { map, state, sprites };
+let parsed: readonly Template[] | undefined;
+
+/** Every template, smallest first. */
+function templates(): readonly Template[] {
+  parsed ??= TEMPLATE_FILES.map(parseTemplate).sort((a, b) => a.slots.length - b.slots.length);
+  return parsed;
+}
+
+/**
+ * Reads the state and picks the template. `requested` is a preview or
+ * override, such as `?template=valley`. Without one, the state's own
+ * `template` is used, and without that the field count decides.
+ */
+export function loadSceneData(requested?: string | null): SceneData {
+  return sceneFor(parseFarmState(stateJson), parseSpriteManifest(spriteJson), requested);
+}
+
+/** The same farm on a different template, for previews. */
+export function sceneFor(
+  state: FarmState,
+  sprites: SpriteManifest,
+  requested?: string | null,
+): SceneData {
+  const count = Object.keys(state.fields).length;
+  const preview = requested ? templates().find((entry) => entry.id === requested) : undefined;
+  const usable = preview && preview.slots.length >= count ? preview : undefined;
+
+  let template: Template;
+  let auto = false;
+  if (usable) {
+    template = usable;
+  } else if (state.template) {
+    const named = templates().find((entry) => entry.id === state.template);
+    if (!named) {
+      throw new Error(
+        `state.template "${state.template}" is not a template. Use ${templates().map((entry) => entry.id).join(", ")}`,
+      );
+    }
+    if (named.slots.length < count) {
+      throw new Error(`state has ${count} fields, but ${named.id} holds ${named.slots.length}`);
+    }
+    template = named;
+  } else {
+    auto = true;
+    template = templateForCount(count);
+  }
+  return {
+    template: {
+      id: template.id,
+      title: template.title,
+      capacity: template.slots.length,
+      placeholder: template.background.kind === "placeholder",
+      auto,
+    },
+    map: standOnSlots(template, state, !usable),
+    state,
+    sprites,
+  };
+}
+
+/** The smallest template with room for every field. */
+export function templateForCount(count: number): Template {
+  const found = templates().find((entry) => entry.slots.length >= count);
+  if (!found) {
+    const list = templates();
+    const largest = list[list.length - 1];
+    throw new Error(
+      `state has ${count} fields, but the largest template (${largest.id}) holds ${largest.slots.length}`,
+    );
+  }
+  return found;
+}
+
+/** Templates for the preview control, with whether the state's fields fit. */
+export function templateChoices(state: FarmState): Array<{
+  id: string;
+  title: string;
+  capacity: number;
+  fits: boolean;
+}> {
+  const count = Object.keys(state.fields).length;
+  return templates().map((entry) => ({
+    id: entry.id,
+    title: entry.title,
+    capacity: entry.slots.length,
+    fits: entry.slots.length >= count,
+  }));
+}
+
+/**
+ * Puts each state field on a slot. An explicit `slot` comes first, then a
+ * key that is itself a free slot id, then the next free slot in tour order.
+ * Slots left over stay open hill. A bad explicit `slot` is an error unless
+ * `strict` is off, as it is when previewing another template.
+ */
+function standOnSlots(template: Template, state: FarmState, strict: boolean): FieldMap {
+  const bySlot = new Map<string, string>();
+  const slotIds = new Set(template.slots.map((slot) => slot.id));
+  const place = (slot: string, id: string): boolean => {
+    if (!slotIds.has(slot) || bySlot.has(slot)) return false;
+    bySlot.set(slot, id);
+    return true;
+  };
+  const ids = Object.keys(state.fields);
+  const unplaced: string[] = [];
+  for (const id of ids) {
+    const wanted = state.fields[id].slot;
+    if (wanted === undefined) continue;
+    if (!place(wanted, id) && strict) {
+      throw new Error(`state.fields.${id}.slot "${wanted}" is not a free slot in ${template.id}`);
+    }
+  }
+  const placed = (id: string) => [...bySlot.values()].includes(id);
+  for (const id of ids) {
+    if (!placed(id) && !place(id, id)) unplaced.push(id);
+  }
+  const free = template.slots.filter((slot) => !bySlot.has(slot.id));
+  for (const id of unplaced) {
+    const slot = free.shift();
+    if (!slot) throw new Error(`${template.id} has no free slot for field ${id}`);
+    bySlot.set(slot.id, id);
+  }
+
+  const fields: FieldDef[] = [];
+  const openSlots: FieldDef[] = [];
+  for (const slot of template.slots) {
+    const id = bySlot.get(slot.id);
+    if (id === undefined) {
+      openSlots.push(slot);
+      continue;
+    }
+    fields.push({ ...slot, id, slot: slot.id, name: state.fields[id].name ?? slot.name });
+  }
+  return {
+    canvas: template.canvas,
+    sourceScale: template.sourceScale,
+    background: template.background,
+    fields,
+    openSlots,
+    openHill: template.openHill,
+    counter: template.counter,
+    foregroundTop: template.foregroundTop,
+  };
 }
 
 export function tally(state: FarmState): { out: number; penned: number } {
@@ -49,19 +189,20 @@ export function counterLabel(state: FarmState): string {
   return `${counts.out} out · ${counts.penned} penned this week`;
 }
 
-function parseFarmState(raw: unknown, map: FieldMap): FarmState {
+function parseFarmState(raw: unknown): FarmState {
   const record = asRecord(raw, "state");
   const backlog = integer(record.backlog, "state.backlog");
   const fieldsRaw = asRecord(record.fields, "state.fields");
-  const known = new Set(map.fields.map((field) => field.id));
   const fields: Record<string, FieldState> = {};
   for (const [id, value] of Object.entries(fieldsRaw)) {
-    if (!known.has(id)) {
-      throw new Error(`state.fields.${id} is not in the field map`);
-    }
     fields[id] = parseFieldState(value, `state.fields.${id}`);
   }
-  return { backlog, fields };
+  const state: FarmState = { backlog, fields };
+  if (record.template != null) {
+    if (typeof record.template !== "string") throw new Error("state.template must be a string");
+    state.template = record.template;
+  }
+  return state;
 }
 
 function parseFieldState(raw: unknown, label: string): FieldState {
@@ -87,6 +228,16 @@ function parseFieldState(raw: unknown, label: string): FieldState {
     status.push(entry as FieldStatus);
   });
   const state: FieldState = { active, penned, untended: untended ?? 0, status };
+  if (record.name != null) {
+    if (typeof record.name !== "string" || !record.name.trim()) {
+      throw new Error(`${label}.name must be a non-empty string`);
+    }
+    state.name = record.name.trim();
+  }
+  if (record.slot != null) {
+    if (typeof record.slot !== "string") throw new Error(`${label}.slot must be a string`);
+    state.slot = record.slot;
+  }
   if (record.landmark != null) {
     if (!isLandmarkKind(record.landmark)) {
       throw new Error(`${label}.landmark is not a known landmark`);
@@ -96,25 +247,36 @@ function parseFieldState(raw: unknown, label: string): FieldState {
   return state;
 }
 
-function parseFieldMap(raw: unknown): FieldMap {
-  const record = asRecord(raw, "field map");
-  const size = asRecord(record.size, "field map size");
-  const width = positive(size.width, "field map size.width");
-  const height = positive(size.height, "field map size.height");
+export function parseTemplate(raw: unknown): Template {
+  const record = asRecord(raw, "template");
+  const id = typeof record.id === "string" && record.id ? record.id : "";
+  if (!id) throw new Error("template needs an id");
+  const label = `template ${id}`;
+  const title = typeof record.title === "string" && record.title ? record.title : id;
+  const size = asRecord(record.size, `${label} size`);
+  const width = positive(size.width, `${label} size.width`);
+  const height = positive(size.height, `${label} size.height`);
   if (width !== SOURCE[0] || height !== SOURCE[1]) {
-    throw new Error("field map size must be 1280×720");
+    throw new Error(`${label} size must be 1280\u00d7720`);
   }
   if (!Array.isArray(record.fields) || record.fields.length === 0) {
-    throw new Error("field map has no fields");
+    throw new Error(`${label} has no fields`);
   }
-  const fields = record.fields.map((entry, index) => parseField(entry, index));
+  const slots = record.fields.map((entry, index) => parseField(entry, index));
+  if (new Set(slots.map((slot) => slot.id)).size !== slots.length) {
+    throw new Error(`${label} has two fields with the same id`);
+  }
+  // Without a foreground frame there is no fence to draw over the sprites.
   const frame = record.foregroundFrame
-    ? asRecord(record.foregroundFrame, "foreground frame")
-    : { topEdgeY: 600 };
+    ? asRecord(record.foregroundFrame, `${label} foreground frame`)
+    : null;
   return {
+    id,
+    title,
+    background: parseBackground(record.background, label),
     canvas: DESIGN,
     sourceScale: SOURCE_SCALE,
-    fields,
+    slots,
     openHill: parseOpenHill(record.openHill),
     counter: {
       x: 1236,
@@ -122,8 +284,19 @@ function parseFieldMap(raw: unknown): FieldMap {
       w: 334,
       h: 66,
     } satisfies CounterBox,
-    foregroundTop: finite(frame.topEdgeY, "foreground top") * SOURCE_SCALE,
+    foregroundTop: frame
+      ? finite(frame.topEdgeY, "foreground top") * SOURCE_SCALE
+      : DESIGN[1],
   };
+}
+
+function parseBackground(raw: unknown, label: string): Background {
+  const record = asRecord(raw, `${label} background`);
+  if (record.kind === "placeholder") return { kind: "placeholder" };
+  if (record.kind === "painted" && typeof record.url === "string" && record.url) {
+    return { kind: "painted", url: record.url };
+  }
+  throw new Error(`${label} background must be "placeholder", or "painted" with a url`);
 }
 
 function parseField(raw: unknown, index: number): FieldDef {
@@ -148,6 +321,7 @@ function parseField(raw: unknown, index: number): FieldDef {
   const penAt = scalePoint(pair(record.pen, `field ${id} pen`));
   const field: FieldDef = {
     id,
+    slot: id,
     name,
     centre: centroid(polygon),
     polygon,

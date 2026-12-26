@@ -108,6 +108,25 @@ button:focus-visible {
   border-color: var(--sage);
 }
 
+.templates {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--paper-edge);
+}
+
+.templates-label {
+  margin: 0 0 2px;
+  padding: 0 10px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+
+.templates .toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .bar {
   display: flex;
   flex-wrap: wrap;

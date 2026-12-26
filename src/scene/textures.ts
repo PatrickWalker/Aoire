@@ -1,7 +1,6 @@
 import { Assets, Rectangle, Sprite, Texture } from "pixi.js";
-import type { SpriteManifest, SpriteSpec } from "../data/types";
+import type { Background, SpriteManifest, SpriteSpec } from "../data/types";
 
-export const BACKGROUND_URL = "/assets/bg-panorama.jpg";
 export const PEN_BACK = "pen-gated-back";
 export const PEN_FRONT = "pen-gated-front";
 
@@ -15,9 +14,12 @@ export function spriteUrl(file: string): string {
 
 export async function loadTextures(
   manifest: SpriteManifest,
+  background: Background,
 ): Promise<Map<string, Texture>> {
   const files = Object.keys(manifest.sprites);
-  const urls = [BACKGROUND_URL, ...files.map(spriteUrl)];
+  const urls = files.map(spriteUrl);
+  // A placeholder background is drawn in code and has no picture to load.
+  if (background.kind === "painted") urls.push(background.url);
   await Assets.load(urls);
   const textures = new Map<string, Texture>();
   for (const file of files) {
@@ -71,8 +73,12 @@ export function fieldDisplayWidth(spec: SpriteSpec, fieldScale: number): number 
   return spec.displayWidth * fieldScale;
 }
 
-export function foregroundTexture(mapHeight: number, top: number): Texture {
-  const source = Assets.get(BACKGROUND_URL) as Texture;
+export function backgroundTexture(url: string): Texture {
+  return Assets.get(url) as Texture;
+}
+
+export function foregroundTexture(url: string, mapHeight: number, top: number): Texture {
+  const source = backgroundTexture(url);
   const sourceTop = (top / mapHeight) * source.height;
   return new Texture({
     source: source.source,

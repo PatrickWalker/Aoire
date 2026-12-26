@@ -56,7 +56,9 @@ export class GatepostLayer {
       return;
     }
     const spec = requireSpec(this.data.sprites, "gatepost-sign.png");
-    const width = Math.max(spec.displayWidth * Math.max(field.scale, 0.85), 156);
+    // Small fields, as in the Jumbo template, get a sign in proportion to them.
+    const fits = (field.bounds[2] - field.bounds[0]) * 0.34;
+    const width = Math.min(Math.max(spec.displayWidth * Math.max(field.scale, 0.85), 156), fits);
     const scale = width / spec.width;
     this.sprite.scale.set(scale);
     this.sprite.position.set(field.sign[0], field.sign[1]);

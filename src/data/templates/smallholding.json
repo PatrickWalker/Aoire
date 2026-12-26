@@ -1,0 +1,144 @@
+{
+ "id": "smallholding",
+ "title": "Smallholding",
+ "note": "Placeholder layout, about 4 fields, drawn in code until painted art exists. Re-map every coordinate to the painting when it arrives. See README, Templates.",
+ "background": {
+  "kind": "placeholder"
+ },
+ "size": {
+  "width": 1280,
+  "height": 720
+ },
+ "coordinateSystem": "pixels, origin top-left, in the 1280x720 frame of the (future) painting",
+ "fields": [
+  {
+   "id": "s1",
+   "name": "top-left",
+   "depth": "mid",
+   "scale": 0.6,
+   "polygon": [
+    [615, 315],
+    [607, 360],
+    [552, 402],
+    [445, 421],
+    [335, 425],
+    [224, 422],
+    [114, 404],
+    [69, 359],
+    [60, 315],
+    [65, 270],
+    [112, 226],
+    [224, 207],
+    [335, 206],
+    [448, 206],
+    [555, 227],
+    [600, 271]
+   ],
+   "pen": [379, 359],
+   "foxPerch": [489, 223],
+   "mist": [335, 337],
+   "landmark": [154, 363],
+   "bounds": [60, 206, 615, 425]
+  },
+  {
+   "id": "s2",
+   "name": "top-right",
+   "depth": "mid",
+   "scale": 0.6,
+   "polygon": [
+    [1215, 315],
+    [1218, 360],
+    [1166, 403],
+    [1055, 421],
+    [945, 425],
+    [834, 422],
+    [725, 403],
+    [672, 360],
+    [676, 315],
+    [683, 272],
+    [723, 226],
+    [834, 208],
+    [945, 204],
+    [1054, 210],
+    [1163, 228],
+    [1217, 270]
+   ],
+   "pen": [989, 359],
+   "foxPerch": [1099, 223],
+   "mist": [945, 337],
+   "landmark": [764, 363],
+   "bounds": [672, 204, 1218, 425]
+  },
+  {
+   "id": "s3",
+   "name": "bottom-left",
+   "depth": "foreground",
+   "scale": 0.75,
+   "polygon": [
+    [608, 562],
+    [599, 605],
+    [555, 648],
+    [444, 665],
+    [335, 670],
+    [224, 667],
+    [122, 646],
+    [66, 606],
+    [66, 562],
+    [67, 519],
+    [121, 479],
+    [226, 460],
+    [335, 455],
+    [448, 456],
+    [549, 479],
+    [600, 520]
+   ],
+   "pen": [379, 606],
+   "foxPerch": [489, 472],
+   "mist": [335, 584],
+   "landmark": [154, 610],
+   "bounds": [66, 455, 608, 670]
+  },
+  {
+   "id": "s4",
+   "name": "bottom-right",
+   "depth": "foreground",
+   "scale": 0.75,
+   "polygon": [
+    [1216, 562],
+    [1220, 607],
+    [1159, 646],
+    [1057, 669],
+    [945, 668],
+    [835, 666],
+    [721, 650],
+    [680, 605],
+    [668, 562],
+    [677, 519],
+    [727, 477],
+    [834, 457],
+    [945, 457],
+    [1058, 456],
+    [1159, 479],
+    [1210, 520]
+   ],
+   "pen": [989, 606],
+   "foxPerch": [1099, 472],
+   "mist": [945, 584],
+   "landmark": [764, 610],
+   "bounds": [668, 456, 1220, 669]
+  }
+ ],
+ "openHill": {
+  "id": "open-hill",
+  "role": "unwalled ridge band for faint backlog sheep",
+  "polygon": [
+   [20, 128],
+   [1260, 128],
+   [1260, 178],
+   [20, 178]
+  ],
+  "scale": 0.07,
+  "alpha": 0.62,
+  "suggestedSheep": []
+ }
+}

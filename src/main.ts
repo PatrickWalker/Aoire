@@ -9,7 +9,8 @@ async function main(): Promise<void> {
   const overlay = document.querySelector<HTMLElement>("#overlay");
   if (!stage || !overlay) throw new Error("Aoire is missing its page shell");
 
-  const data = loadSceneData();
+  // ?template=valley previews another template without touching the state.
+  const data = loadSceneData(new URLSearchParams(window.location.search).get("template"));
   const app = new Application();
   await app.init({
     width: data.map.canvas[0],
