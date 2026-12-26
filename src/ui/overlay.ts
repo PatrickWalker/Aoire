@@ -186,7 +186,7 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
     view(tour[(index + by + tour.length) % tour.length]);
   };
 
-  bar.append(chip, evening, registry.button, shepherd.ridgeButton, savePng, saveEink);
+  bar.append(chip, evening, shepherd.addButton, registry.button, shepherd.ridgeButton, savePng, saveEink);
   controls.append(panel, nav, sectionBar, bar);
 
   const card = document.createElement("aside");
@@ -242,7 +242,7 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
 
   close.addEventListener("click", clear);
 
-  root.append(controls, card, registry.dialog, shepherd.dialog);
+  root.append(controls, card, registry.dialog, shepherd.dialog, shepherd.addDialog);
 
   let press: { id: number; x: number; y: number; lastX: number; lastY: number; dragged: boolean } | null = null;
   const pointers = new Map<number, { x: number; y: number }>();

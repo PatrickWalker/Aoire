@@ -38,6 +38,7 @@ export class FarmScene {
   private counter: CounterLayer | null = null;
   private status: StatusLayer | null = null;
   private gatepost: GatepostLayer | null = null;
+  private pens: PensLayer | null = null;
   private time = 0;
   private readonly layers: Updatable[] = [];
   private ready = false;
@@ -126,6 +127,7 @@ export class FarmScene {
     const section = field ? this.section : this.focus ? this.sectionOf(this.focus) : this.section;
     this.focus = field;
     this.status?.setFocus(field?.id ?? null);
+    this.pens?.setFocus(field?.id ?? null);
     this.gatepost?.show(field, field ? this.badgeText(field).name : "");
     const frame = frameOf(this.data);
     this.camera.aim(
@@ -150,6 +152,8 @@ export class FarmScene {
     const background = new BackgroundLayer(data);
     const backlog = new BacklogLayer(this.data, textures);
     const pens = new PensLayer(this.data, props, textures);
+    this.pens = pens;
+    pens.setFocus(this.focus?.id ?? null);
     const roaming = new RoamingLayer(this.data, props, textures);
     const status = new StatusLayer(this.data, props, textures);
     const growth = new GrowthLayer(this.data, props, textures);
@@ -221,6 +225,7 @@ export class FarmScene {
     this.focus = null;
     this.status = null;
     this.gatepost = null;
+    this.pens = null;
     const frame = frameOf(next);
     this.camera = new Camera(frame);
     this.camera.aim(overviewPose(frame, Math.min(section, next.map.sections - 1)), true);

@@ -103,6 +103,7 @@ function placeSheep(
     const x = minX + rng() * (maxX - minX);
     const y = minY + rng() * (maxY - minY);
     if (!pointInPolygon(x, y, polygon)) continue;
+    if (x < 16 || y < 16) continue;
     if (placed.some((point) => Math.hypot(point[0] - x, point[1] - y) < gap)) continue;
     placed.push([x, y]);
   }

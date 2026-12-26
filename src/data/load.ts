@@ -1,5 +1,6 @@
 import { isLandmarkKind } from "../scene/landmarks";
-import { pointInPolygon } from "../scene/geometry";
+import { insetInside, pointInPolygon } from "../scene/geometry";
+import { quietSign, tuckPen } from "../scene/placement";
 import spriteJson from "./sprites.json";
 import stateJson from "./state-v3.json";
 import { type Registry, drawnFarm } from "./registry";
@@ -16,7 +17,6 @@ import {
   type FieldState,
   type FieldStatus,
   type OpenHill,
-  type PenSpot,
   type Point,
   type RoamSlot,
   type Sheep,
@@ -343,9 +343,10 @@ export function parseTemplate(raw: unknown): Template {
   if (!Array.isArray(record.fields) || record.fields.length === 0) {
     throw new Error(`${label} has no fields`);
   }
-  const slots = record.fields.map((entry, index) => parseField(entry, index));
   const sections = record.sections == null ? 1 : integer(record.sections, `${label} sections`);
   if (sections < 1) throw new Error(`${label} sections must be at least 1`);
+  const world: readonly [number, number] = [DESIGN[0] * sections, DESIGN[1]];
+  const slots = record.fields.map((entry, index) => parseField(entry, index, world));
   if (new Set(slots.map((slot) => slot.id)).size !== slots.length) {
     throw new Error(`${label} has two fields with the same id`);
   }
@@ -383,7 +384,7 @@ function parseBackground(raw: unknown, label: string): Background {
   throw new Error(`${label} background must be "placeholder", or "painted" with a url`);
 }
 
-function parseField(raw: unknown, index: number): FieldDef {
+function parseField(raw: unknown, index: number, world: readonly [number, number]): FieldDef {
   const record = asRecord(raw, `field ${index}`);
   const id = typeof record.id === "string" ? record.id : "";
   const name = typeof record.name === "string" ? record.name : "";
@@ -402,7 +403,10 @@ function parseField(raw: unknown, index: number): FieldDef {
     finite(boundsRaw[3], `field ${id} bounds`) * SOURCE_SCALE,
   ] as const;
   const scale = positive(record.scale, `field ${id} scale`);
-  const penAt = scalePoint(pair(record.pen, `field ${id} pen`));
+  const preferredPen = scalePoint(pair(record.pen, `field ${id} pen`));
+  const floor = parseDepth(record.depth, id) === "foreground" ? world[1] - 92 : world[1] - 18;
+  const pen = tuckPen(polygon, bounds, preferredPen, scale, world, floor);
+  const preferredSign = record.sign ? scalePoint(pair(record.sign, `field ${id} sign`)) : null;
   const field: FieldDef = {
     id,
     slot: id,
@@ -411,38 +415,25 @@ function parseField(raw: unknown, index: number): FieldDef {
     centre: centroid(polygon),
     polygon,
     bounds,
-    pen: penFrom(penAt, scale),
+    pen,
     roamSlots: [],
-    mud: mudPoint(polygon, penAt),
+    mud: mudPoint(polygon, pen.c),
     fox: scalePoint(pair(record.foxPerch, `field ${id} fox`)),
     mist: scalePoint(pair(record.mist, `field ${id} mist`)),
-    sign: record.sign
-      ? scalePoint(pair(record.sign, `field ${id} sign`))
-      : signPoint(polygon, penAt),
+    sign: quietSign(polygon, bounds, pen, preferredSign, scale, world),
     depth: parseDepth(record.depth, id),
     scale,
   };
   if (record.landmark != null) {
     field.landmark = scalePoint(pair(record.landmark, `field ${id} landmark`));
   }
-  field.roamSlots = makeRoamSlots(field);
+  field.roamSlots = makeRoamSlots(field, world);
   return field;
 }
 
 function parseDepth(raw: unknown, id: string): FieldDepth {
   if (raw === "far" || raw === "mid" || raw === "foreground") return raw;
   throw new Error(`field ${id} depth must be far, mid, or foreground`);
-}
-
-function penFrom(at: Point, fieldScale: number): PenSpot {
-  const width = 390 * 0.52 * fieldScale * SOURCE_SCALE;
-  const height = 210 * 0.52 * fieldScale * SOURCE_SCALE;
-  return {
-    c: at,
-    gate: [at[0], at[1] + height * 0.04],
-    rx: width * 0.34,
-    ry: height * 0.22,
-  };
 }
 
 function parseOpenHill(raw: unknown): OpenHill {
@@ -502,30 +493,55 @@ function parseTextArea(raw: string, file: string): TextArea {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
-function makeRoamSlots(field: FieldDef): RoamSlot[] {
+function makeRoamSlots(field: FieldDef, world: readonly [number, number]): RoamSlot[] {
   const slots: RoamSlot[] = [];
   const [x0, y0, x1, y1] = field.bounds;
+  const inset = 34 * field.scale;
+  const halfW = 52 * field.scale;
   const tries: Array<[number, number, number]> = [
-    [0.28, 0.42, 8],
-    [0.62, 0.38, 188],
+    [0.34, 0.58, 8],
+    [0.58, 0.54, 188],
     [0.46, 0.68, 12],
-    [0.72, 0.62, 170],
-    [0.34, 0.58, -6],
+    [0.66, 0.62, 170],
+    [0.4, 0.64, -6],
+    [0.52, 0.6, 24],
+    [0.44, 0.72, 160],
   ];
+  const fits = (x: number, y: number): boolean => {
+    if (x - halfW < 10 || x + halfW > world[0] - 10) return false;
+    if (y < 18 || y > world[1] - 18) return false;
+    if (!insetInside(x, y, inset, field.polygon)) return false;
+    if (Math.hypot(x - field.pen.c[0], y - field.pen.c[1]) < field.pen.rx + 22 * field.scale) {
+      return false;
+    }
+    if (Math.hypot(x - field.sign[0], y - field.sign[1]) < 56 * field.scale) {
+      return false;
+    }
+    return slots.every((slot) => Math.hypot(slot.x - x, slot.y - y) > 26 * field.scale);
+  };
   for (const [u, v, heading] of tries) {
     const x = x0 + (x1 - x0) * u;
     const y = y0 + (y1 - y0) * v;
-    if (!pointInPolygon(x, y, field.polygon)) continue;
-    if (Math.hypot(x - field.pen.c[0], y - field.pen.c[1]) < field.pen.rx + 18) continue;
+    if (!fits(x, y)) continue;
     slots.push({ x, y, heading });
     if (slots.length === 3) break;
   }
   if (slots.length === 0) {
-    slots.push({ x: field.centre[0], y: field.centre[1], heading: 0 });
+    const fallback = fits(field.centre[0], field.centre[1])
+      ? field.centre
+      : pointInPolygon(field.centre[0], field.centre[1], field.polygon)
+        ? field.centre
+        : ([ (x0 + x1) / 2, (y0 + y1) / 2 ] as Point);
+    slots.push({ x: fallback[0], y: fallback[1], heading: 0 });
   }
   while (slots.length < 3) {
     const last = slots[slots.length - 1];
-    slots.push({ x: last.x + 12, y: last.y + 6, heading: last.heading + 20 });
+    const next: Point = [last.x + 14 * field.scale, last.y + 6 * field.scale];
+    if (fits(next[0], next[1])) {
+      slots.push({ x: next[0], y: next[1], heading: last.heading + 20 });
+    } else {
+      slots.push({ x: last.x, y: last.y, heading: last.heading + 20 });
+    }
   }
   return slots;
 }
@@ -535,13 +551,6 @@ function mudPoint(polygon: Point[], pen: Point): Point {
   const candidate: Point = [c[0] + (c[0] - pen[0]) * 0.35, c[1] + 18];
   if (pointInPolygon(candidate[0], candidate[1], polygon)) return candidate;
   return c;
-}
-
-function signPoint(polygon: Point[], pen: Point): Point {
-  const c = centroid(polygon);
-  const candidate: Point = [pen[0] - 70, pen[1] + 8];
-  if (pointInPolygon(candidate[0], candidate[1], polygon)) return candidate;
-  return [c[0] - 40, c[1] + 10];
 }
 
 function centroid(polygon: readonly Point[]): Point {

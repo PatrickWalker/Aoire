@@ -57,11 +57,15 @@ button:focus-visible {
   position: fixed;
   /* Clear of the notch and the home bar when installed. */
   left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
   bottom: max(16px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+  max-width: calc(
+    100vw - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))
+  );
   pointer-events: auto;
   user-select: none;
 }
@@ -132,6 +136,7 @@ button:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  max-width: 100%;
 }
 
 .bar[hidden] {
@@ -437,4 +442,33 @@ button:focus-visible {
 
 .shepherd-actions label {
   flex: 1 1 140px;
+}
+
+.add-sheep {
+  width: min(520px, calc(100vw - 24px));
+}
+
+.add-sheep .registry-add {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.add-sheep label {
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.add-sheep select,
+.add-sheep input[type="date"] {
+  width: 100%;
+}
+
+.add-sheep .add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
 }
