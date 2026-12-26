@@ -27,9 +27,9 @@ const DESIGN: readonly [number, number] = [1600, 900];
 const SOURCE: readonly [number, number] = [1280, 720];
 const SOURCE_SCALE = DESIGN[0] / SOURCE[0];
 
-export function loadSceneData(): SceneData {
+export function loadSceneData(rawState: unknown = stateJson): SceneData {
   const map = parseFieldMap(fieldMapJson);
-  const state = parseFarmState(stateJson, map);
+  const state = parseFarmState(rawState, map);
   const sprites = parseSpriteManifest(spriteJson);
   return { map, state, sprites };
 }
@@ -47,6 +47,11 @@ export function tally(state: FarmState): { out: number; penned: number } {
 export function counterLabel(state: FarmState): string {
   const counts = tally(state);
   return `${counts.out} out · ${counts.penned} penned this week`;
+}
+
+/** Throws a readable error when `raw` is not a farm state this map can draw. */
+export function checkFarmState(raw: unknown): FarmState {
+  return parseFarmState(raw, parseFieldMap(fieldMapJson));
 }
 
 function parseFarmState(raw: unknown, map: FieldMap): FarmState {

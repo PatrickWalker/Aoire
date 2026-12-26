@@ -47,6 +47,23 @@ Preview URLs are public unless Cloudflare Access is configured.
 
 `aoire.app` is the production custom domain. Point `www.aoire.app` at it with a redirect after the zone is ready.
 
+## Saved farm state
+
+The Worker in `src/worker.ts` answers `/api/farm`; every other path is a static asset. State lives in the Cloudflare D1 database `aoire` (binding `DB`, schema in `migrations/`).
+
+- `GET /api/farm` returns `{ state, version }`. `state` is `null` while the farm is empty, and the page then shows the bundled sample.
+- `PUT /api/farm` takes `{ state, version, source }`. `version` must be the one last read; if someone else wrote first the answer is `409` with the current copy, so a phone and a laptop never silently overwrite each other. Every accepted write is also kept in `farm_history`.
+- The page loads from `/api/farm`, then the last copy cached in `localStorage`, then the sample. Under `npm run dev` there is no Worker, so it runs on the cache and the sample and says "this device only".
+- The Aoire panel shows a quiet sync line and has **Export JSON** / **Import JSON**. Import checks the file against the field map before it saves.
+
+**Before the first deploy**, apply the migration to the real database (once, and again for any new file in `migrations/`):
+
+```bash
+npx wrangler d1 migrations apply aoire --remote
+```
+
+Try it locally with `npx wrangler d1 migrations apply aoire --local` then `npx wrangler dev`.
+
 ## Layout
 
 ```

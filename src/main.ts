@@ -1,5 +1,6 @@
 import { Application } from "pixi.js";
 import { loadSceneData } from "./data/load";
+import { loadFarm } from "./data/sync";
 import { FarmScene } from "./scene/FarmScene";
 import "./style.css";
 import { mountOverlay } from "./ui/overlay";
@@ -9,7 +10,15 @@ async function main(): Promise<void> {
   const overlay = document.querySelector<HTMLElement>("#overlay");
   if (!stage || !overlay) throw new Error("Aoire is missing its page shell");
 
-  const data = loadSceneData();
+  const loaded = await loadFarm();
+  let data;
+  try {
+    data = loadSceneData(loaded.state ?? undefined);
+  } catch (error) {
+    // A stored copy that no longer fits the map must not blank the farm.
+    console.warn("Stored farm state was not usable; showing the sample", error);
+    data = loadSceneData();
+  }
   const app = new Application();
   await app.init({
     width: data.map.canvas[0],

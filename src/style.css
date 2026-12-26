@@ -194,3 +194,20 @@ button:focus-visible {
   border-radius: 14px;
   font-size: 14px;
 }
+
+.backup {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--paper-edge);
+}
+
+.backup-status {
+  margin: 0;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.backup-status:empty {
+  display: none;
+}
