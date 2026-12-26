@@ -10,14 +10,16 @@ async function main(): Promise<void> {
   const overlay = document.querySelector<HTMLElement>("#overlay");
   if (!stage || !overlay) throw new Error("Aoire is missing its page shell");
 
+  // ?template=valley previews another template without touching the state.
+  const requested = new URLSearchParams(window.location.search).get("template");
   const loaded = await loadFarm();
   let data;
   try {
-    data = loadSceneData(loaded.state ?? undefined);
+    data = loadSceneData(requested, loaded.state ?? undefined);
   } catch (error) {
-    // A stored copy that no longer fits the map must not blank the farm.
+    // A stored copy that no longer fits the templates must not blank the farm.
     console.warn("Stored farm state was not usable; showing the sample", error);
-    data = loadSceneData();
+    data = loadSceneData(requested);
   }
   const app = new Application();
   await app.init({
@@ -39,6 +41,14 @@ async function main(): Promise<void> {
   fit();
   window.addEventListener("resize", fit);
   mountOverlay(overlay, scene);
+}
+
+// An installed Aoire opens straight to the shell. Not in dev, where it would
+// hold on to stale modules.
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
 }
 
 main().catch((error: unknown) => {

@@ -1,5 +1,10 @@
 {
-  "image": "bg-panorama.jpg",
+  "id": "hillside",
+  "title": "Hillside",
+  "background": {
+    "kind": "painted",
+    "url": "/assets/templates/hillside.jpg"
+  },
   "size": {
     "width": 1280,
     "height": 720

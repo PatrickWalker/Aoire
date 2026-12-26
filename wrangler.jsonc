@@ -2,10 +2,9 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "aoire",
   "compatibility_date": "2026-12-22",
-  // Custom domain routes infer workers_dev as false; keep workers.dev and
-  // Preview URLs on so pull-request previews still get a public URL.
-  "workers_dev": true,
-  "preview_urls": true,
+  // Served only on the custom domain for now; no workers.dev or Preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
   "main": "src/worker.ts",
   "assets": {
     "directory": "./dist",

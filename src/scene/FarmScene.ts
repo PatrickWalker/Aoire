@@ -1,5 +1,5 @@
-import { Application, Container } from "pixi.js";
-import { counterLabel } from "../data/load";
+import { Application, Container, type Ticker } from "pixi.js";
+import { counterLabel, sceneFor } from "../data/load";
 import type { FieldDef, Point, SceneData } from "../data/types";
 import { stampBadge, stampNameOnBoard } from "../export/badge";
 import { capturePixels, pixelsToCanvas } from "../export/capture";
@@ -41,16 +41,25 @@ export class FarmScene {
   private time = 0;
   private readonly layers: Updatable[] = [];
   private ready = false;
+  private tick: ((ticker: Ticker) => void) | null = null;
+  private current: SceneData;
+  private viewSize: readonly [number, number] = [1600, 900];
   private readonly camera: Camera;
   private focus: FieldDef | null = null;
 
   constructor(
     readonly app: Application,
-    readonly data: SceneData,
+    data: SceneData,
   ) {
+    this.current = data;
     this.toggles = defaultToggles();
     this.world.eventMode = "none";
     this.camera = new Camera(data.map.canvas);
+  }
+
+  /** The farm as drawn: the template, and the fields on its slots. */
+  get data(): SceneData {
+    return this.current;
   }
 
   get toggleState(): Toggles {
@@ -92,12 +101,14 @@ export class FarmScene {
   }
 
   async load(): Promise<void> {
-    const textures = await loadTextures(this.data.sprites);
+    const data = this.data;
+    const textures = await loadTextures(data.sprites, data.map.background);
+    this.clear();
     const props = new Container();
     props.sortableChildren = true;
     props.eventMode = "none";
 
-    const background = new BackgroundLayer(this.data.map);
+    const background = new BackgroundLayer(data);
     const backlog = new BacklogLayer(this.data, textures);
     const pens = new PensLayer(this.data, props, textures);
     const roaming = new RoamingLayer(this.data, props, textures);
@@ -128,7 +139,7 @@ export class FarmScene {
     roaming.update(0, 0);
     status.update(0, 0);
 
-    this.app.ticker.add((ticker) => {
+    this.tick = (ticker) => {
       const dt = this.toggles.motion ? Math.min(ticker.deltaMS / 1000, 0.05) : 0;
       if (dt > 0) this.time += dt;
       for (const layer of this.layers) layer.update(dt, this.time);
@@ -136,11 +147,37 @@ export class FarmScene {
         this.camera.update(ticker.deltaMS / 1000);
         this.frame();
       }
-    });
+    };
+    this.app.ticker.add(this.tick);
     this.ready = true;
   }
 
+  /**
+   * Shows the same farm on another template, or on the one the state and
+   * field count choose with null. The state is not touched. Fields move to
+   * the slots of the new template, and any slot left over is open hill.
+   */
+  async useTemplate(id: string | null): Promise<void> {
+    const next = sceneFor(this.current.state, this.current.sprites, id);
+    this.ready = false;
+    this.current = next;
+    this.focus = null;
+    this.camera.aim(overviewPose(next.map.canvas), true);
+    await this.load();
+    this.growth?.show(this.growthPreview);
+    this.layout(this.viewSize[0], this.viewSize[1]);
+  }
+
+  /** Drops the layers of the farm being replaced. */
+  private clear(): void {
+    if (this.tick) this.app.ticker.remove(this.tick);
+    this.tick = null;
+    this.layers.length = 0;
+    for (const child of this.world.removeChildren()) child.destroy({ children: true });
+  }
+
   layout(viewWidth: number, viewHeight: number): void {
+    this.viewSize = [viewWidth, viewHeight];
     const [designW, designH] = this.data.map.canvas;
     const fittedW = Math.max(1, Math.round(Math.min(viewWidth, (viewHeight * designW) / designH)));
     const fittedH = Math.max(1, Math.round((fittedW * designH) / designW));
