@@ -6,7 +6,7 @@ import {
   archiveField,
   cleanName,
   cleanNote,
-  composeFarm,
+  drawnFarm,
   editField,
   freePlace,
   restoreField,
@@ -72,7 +72,7 @@ export function landRegistry(
     const before = farm.registry;
     try {
       farm.registry = next;
-      await scene.setFarm(composeFarm(farm.base, next), focusId);
+      await scene.setFarm(drawnFarm(farm.base, next), focusId);
     } catch (error) {
       farm.registry = before;
       message = error instanceof Error ? error.message : "That could not be drawn";
@@ -88,7 +88,7 @@ export function landRegistry(
       // Someone else changed the registry first: draw theirs rather than clobber it.
       farm.registry = result.registry;
       try {
-        await scene.setFarm(composeFarm(farm.base, result.registry));
+        await scene.setFarm(drawnFarm(farm.base, result.registry));
         redrawn();
       } catch {
         // Keep what is drawn; the stored copy is the one that matters.
