@@ -62,6 +62,28 @@ export function hitsObstacle(x: number, y: number, obstacle: Obstacle): boolean 
   return inRect(x, y, obstacle.rect, obstacle.pad);
 }
 
+/** True when a point and a ring around it stay inside the polygon. */
+export function insetInside(
+  x: number,
+  y: number,
+  inset: number,
+  polygon: readonly Point[],
+): boolean {
+  if (!pointInPolygon(x, y, polygon)) return false;
+  if (inset <= 0) return true;
+  const samples: readonly Point[] = [
+    [x + inset, y],
+    [x - inset, y],
+    [x, y + inset * 0.72],
+    [x, y - inset * 0.72],
+    [x + inset * 0.7, y + inset * 0.5],
+    [x - inset * 0.7, y + inset * 0.5],
+    [x + inset * 0.7, y - inset * 0.5],
+    [x - inset * 0.7, y - inset * 0.5],
+  ];
+  return samples.every(([px, py]) => pointInPolygon(px, py, polygon));
+}
+
 /** True when the body centre and a small cross around it stay inside the field. */
 export function bodyInside(
   x: number,

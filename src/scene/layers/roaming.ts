@@ -34,6 +34,7 @@ interface Sheep {
   phase: number;
   rng: () => number;
   body: number;
+  world: readonly [number, number];
 }
 
 /** Active bets: a few sheep grazing inside each field, never through the walls. */
@@ -48,6 +49,7 @@ export class RoamingLayer {
     const sheepA = requireSpec(data.sprites, "sheep-1.png");
     const sheepB = requireSpec(data.sprites, "sheep-2.png");
 
+    const world = data.map.world;
     for (const field of data.map.fields) {
       const state = data.state.fields[field.id];
       const blocked = state?.status.includes("mud") ? 1 : 0;
@@ -59,7 +61,7 @@ export class RoamingLayer {
       const obstacles = obstaclesFor(field, data);
       const width = fieldDisplayWidth(sheepA, field.scale);
       for (let i = 0; i < count; i++) {
-        const slot = field.roamSlots[i];
+        const slot = clearSlot(field, field.roamSlots[i], obstacles, world);
         const spec = i % 2 === 0 ? sheepA : sheepB;
         const sprite = spriteFrom(textures, spec, width);
         const rng = mulberry32(hashString(`roam-${field.id}-${i}`));
@@ -82,7 +84,8 @@ export class RoamingLayer {
           base,
           phase: rng() * Math.PI * 2,
           rng,
-          body: 12 * field.scale,
+          body: 26 * field.scale,
+          world,
         };
         sprite.position.set(sheep.x, sheep.y);
         sprite.zIndex = sheep.y;
@@ -124,7 +127,7 @@ export class RoamingLayer {
     if (sheep.graze > 0) return;
     const nx = sheep.x + Math.cos(sheep.heading) * sheep.speed * dt;
     const ny = sheep.y + Math.sin(sheep.heading) * sheep.speed * dt * 0.42;
-    if (bodyInside(nx, ny, sheep.body, sheep.field.polygon, sheep.obstacles)) {
+    if (this.canStand(sheep, nx, ny, sheep.body)) {
       sheep.x = nx;
       sheep.y = ny;
     } else {
@@ -135,7 +138,14 @@ export class RoamingLayer {
   private aheadClear(sheep: Sheep, heading: number): boolean {
     const x = sheep.x + Math.cos(heading) * LOOK * sheep.field.scale;
     const y = sheep.y + Math.sin(heading) * LOOK * sheep.field.scale * 0.42;
-    return bodyInside(x, y, sheep.body * 0.65, sheep.field.polygon, sheep.obstacles);
+    return this.canStand(sheep, x, y, sheep.body * 0.65);
+  }
+
+  private canStand(sheep: Sheep, x: number, y: number, radius: number): boolean {
+    const halfW = 50 * sheep.field.scale;
+    if (x - halfW < 8 || x + halfW > sheep.world[0] - 8) return false;
+    if (y < 16 || y > sheep.world[1] - 10) return false;
+    return bodyInside(x, y, radius, sheep.field.polygon, sheep.obstacles);
   }
 
   private findHeading(sheep: Sheep): number | null {
@@ -173,11 +183,11 @@ export class RoamingLayer {
         const ay = a.y + uy * push;
         const bx = b.x - ux * push;
         const by = b.y - uy * push;
-        if (bodyInside(ax, ay, a.body * 0.5, a.field.polygon, a.obstacles)) {
+        if (this.canStand(a, ax, ay, a.body * 0.5)) {
           a.x = ax;
           a.y = ay;
         }
-        if (bodyInside(bx, by, b.body * 0.5, b.field.polygon, b.obstacles)) {
+        if (this.canStand(b, bx, by, b.body * 0.5)) {
           b.x = bx;
           b.y = by;
         }
@@ -201,6 +211,38 @@ export class RoamingLayer {
   }
 }
 
+function clearSlot(
+  field: FieldDef,
+  slot: { x: number; y: number; heading: number },
+  obstacles: Obstacle[],
+  world: readonly [number, number],
+): { x: number; y: number; heading: number } {
+  const body = 26 * field.scale;
+  const halfW = 50 * field.scale;
+  const fits = (x: number, y: number): boolean =>
+    x - halfW >= 8 &&
+    x + halfW <= world[0] - 8 &&
+    y >= 16 &&
+    y <= world[1] - 10 &&
+    bodyInside(x, y, body, field.polygon, obstacles);
+  if (fits(slot.x, slot.y)) return slot;
+  for (let step = 1; step <= 8; step++) {
+    for (const [dx, dy] of [
+      [18, 0],
+      [-18, 0],
+      [0, 12],
+      [0, -12],
+      [14, 10],
+      [-14, 10],
+    ] as const) {
+      const x = slot.x + dx * step * field.scale;
+      const y = slot.y + dy * step * field.scale;
+      if (fits(x, y)) return { ...slot, x, y };
+    }
+  }
+  return slot;
+}
+
 function obstaclesFor(field: FieldDef, data: SceneData): Obstacle[] {
   const obstacles: Obstacle[] = [
     {
@@ -212,6 +254,7 @@ function obstaclesFor(field: FieldDef, data: SceneData): Obstacle[] {
   ];
   const landmark = landmarkOf(field, data);
   if (landmark) obstacles.push(landmark.block);
+  obstacles.push({ kind: "circle", c: field.sign, r: 28 * field.scale });
   const status = data.state.fields[field.id]?.status ?? [];
   if (status.includes("mud")) {
     obstacles.push({ kind: "circle", c: field.mud, r: 28 * field.scale });
@@ -219,14 +262,13 @@ function obstaclesFor(field: FieldDef, data: SceneData): Obstacle[] {
   if (status.includes("fox")) {
     obstacles.push({ kind: "circle", c: field.fox, r: 22 * field.scale });
   }
-  if (status.includes("farmer")) {
-    const occupied = field.roamSlots
-      .slice(0, Math.min(activeCount(field, data), MAX_ACTIVE))
-      .map((slot) => [slot.x, slot.y] as Point);
-    const crew = placeCrew(field, occupied);
-    obstacles.push({ kind: "circle", c: crew.farmer, r: 22 * field.scale });
-    obstacles.push({ kind: "circle", c: crew.dog, r: 18 * field.scale });
-  }
+  // Close-up always brings the shepherd in, so keep a standing place clear.
+  const occupied = field.roamSlots
+    .slice(0, Math.min(activeCount(field, data), MAX_ACTIVE))
+    .map((slot) => [slot.x, slot.y] as Point);
+  const crew = placeCrew(field, occupied);
+  obstacles.push({ kind: "circle", c: crew.farmer, r: 46 * field.scale });
+  obstacles.push({ kind: "circle", c: crew.dog, r: 38 * field.scale });
   return obstacles;
 }
 

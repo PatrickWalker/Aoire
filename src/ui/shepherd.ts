@@ -37,8 +37,11 @@ export function shepherding(
   redrawn: (focusId?: string) => void,
 ): {
   ridgeButton: HTMLButtonElement;
+  addButton: HTMLButtonElement;
   dialog: HTMLElement;
+  addDialog: HTMLElement;
   open: (place: Place) => void;
+  openAdd: (preferred?: string | null) => void;
   isOpen: () => boolean;
   close: () => void;
 } {
@@ -69,10 +72,42 @@ export function shepherding(
     dialog.querySelector<HTMLElement>("input")?.focus();
   };
   const close = () => {
+    const wasAdd = !addDialog.hidden;
     dialog.hidden = true;
-    (opener ?? ridgeButton).focus();
+    addDialog.hidden = true;
+    (opener ?? (wasAdd ? addButton : ridgeButton)).focus();
   };
   ridgeButton.addEventListener("click", () => (dialog.hidden ? open("ridge") : close()));
+
+  const addButton = document.createElement("button");
+  addButton.type = "button";
+  addButton.textContent = "Add a sheep";
+  addButton.title = "Add a sheep to a field or the open ridge";
+  addButton.setAttribute("aria-haspopup", "dialog");
+
+  const addDialog = document.createElement("section");
+  addDialog.className = "registry shepherd add-sheep";
+  addDialog.hidden = true;
+  addDialog.setAttribute("role", "dialog");
+  addDialog.setAttribute("aria-modal", "true");
+  addDialog.setAttribute("aria-labelledby", "add-sheep-title");
+
+  let addPreferred: string | null = null;
+  let addMessage = "";
+
+  const openAdd = (preferred?: string | null) => {
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    addPreferred = preferred ?? scene.focused?.id ?? null;
+    addMessage = "";
+    addDialog.hidden = false;
+    renderAdd();
+    addDialog.querySelector<HTMLElement>("select, input")?.focus();
+  };
+  const closeAdd = () => {
+    addDialog.hidden = true;
+    (opener ?? addButton).focus();
+  };
+  addButton.addEventListener("click", () => (addDialog.hidden ? openAdd(scene.focused?.id ?? null) : closeAdd()));
 
   /** The farm as the scene has it, with the registry's fields laid over the stored state. */
   const working = (): FarmState => drawnFarm(farm.base, farm.registry);
@@ -105,24 +140,140 @@ export function shepherding(
     } catch (error) {
       farm.base = before;
       message = error instanceof Error ? error.message : "That could not be done";
+      addMessage = message;
       busy = false;
-      render();
+      if (!dialog.hidden) render();
+      if (!addDialog.hidden) renderAdd();
       return;
     }
     redrawn(focusId);
     message = said;
+    addMessage = said;
     busy = false;
-    render();
+    if (!dialog.hidden) render();
+    if (!addDialog.hidden) renderAdd();
     const stored = await saveFarm(farm.base);
     if (!stored) {
       message = `${said} Kept on this device only.`;
-      render();
+      addMessage = message;
+      if (!dialog.hidden) render();
+      if (!addDialog.hidden) renderAdd();
     }
   };
 
   const fail = (error: unknown) => {
     message = error instanceof Error ? error.message : "That could not be done";
-    render();
+    addMessage = message;
+    if (!dialog.hidden) render();
+    if (!addDialog.hidden) renderAdd();
+  };
+
+  const renderAdd = () => {
+    const state = working();
+    const fields = scene.data.map.fields;
+    addDialog.replaceChildren();
+
+    const head = document.createElement("header");
+    const title = document.createElement("h2");
+    title.id = "add-sheep-title";
+    title.textContent = "Add a sheep";
+    const count = document.createElement("p");
+    count.className = "registry-count";
+    count.textContent = "Choose the field it belongs in";
+    const done = document.createElement("button");
+    done.type = "button";
+    done.className = "close";
+    done.textContent = "Close";
+    done.addEventListener("click", closeAdd);
+    head.append(title, count, done);
+    addDialog.append(head);
+
+    const status = document.createElement("p");
+    status.className = "registry-message";
+    status.setAttribute("role", "status");
+    status.textContent = addMessage;
+    addDialog.append(status);
+
+    const form = document.createElement("form");
+    form.className = "registry-add";
+
+    const fieldWrap = document.createElement("label");
+    fieldWrap.append(document.createTextNode("Field"));
+    const pick = document.createElement("select");
+    pick.setAttribute("aria-label", "Field");
+    const preferred =
+      addPreferred && fields.some((entry) => entry.id === addPreferred)
+        ? addPreferred
+        : (fields[0]?.id ?? "ridge");
+    for (const entry of fields) {
+      const out = state.fields[entry.id]?.sheep?.length ?? state.fields[entry.id]?.active ?? 0;
+      const option = new Option(`${entry.name} · ${out} out`, entry.id);
+      option.selected = entry.id === preferred;
+      pick.append(option);
+    }
+    const ridge = new Option("Open ridge", "ridge");
+    ridge.selected = preferred === "ridge";
+    pick.append(ridge);
+    fieldWrap.append(pick);
+
+    const titleField = input("Title", "What is the sheep?", TITLE_MAX);
+    titleField.label.prepend(document.createTextNode("Title"));
+    const home = input("What home looks like", "Home looks like\u2026", HOME_MAX);
+    home.label.prepend(document.createTextNode("Home"));
+    const date = document.createElement("input");
+    date.type = "date";
+    date.min = today();
+    date.setAttribute("aria-label", "Real deadline date (optional)");
+    const dateWrap = document.createElement("label");
+    dateWrap.append(document.createTextNode("Fox date (optional)"), date);
+    const why = input("Why the deadline is real", "Why it is real (needed with a date)", WHY_MAX);
+    why.label.prepend(document.createTextNode("Why the date is real"));
+    const horizon = input("Rough horizon (optional)", "Rough horizon, e.g. this season", HORIZON_MAX);
+    horizon.label.prepend(document.createTextNode("Horizon (optional)"));
+    form.append(fieldWrap, titleField.label, home.label, dateWrap, why.label, horizon.label);
+
+    const actions = document.createElement("div");
+    actions.className = "add-actions";
+    const add = document.createElement("button");
+    add.type = "submit";
+    add.textContent = "Add a sheep";
+    add.disabled = busy;
+    actions.append(add);
+    form.append(actions);
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      try {
+        const deadline = date.value ? { date: date.value, why: why.input.value } : undefined;
+        if (!date.value && why.input.value.trim()) {
+          throw new Error("A reason needs a date. Leave both empty for no deadline.");
+        }
+        const target = pick.value === "ridge" ? "ridge" : { field: pick.value };
+        addPreferred = pick.value;
+        const probe = addSheep(working(), target, {
+          title: titleField.input.value,
+          home: home.input.value,
+          deadline,
+          horizon: horizon.input.value,
+        });
+        const where = probe.placed === "ridge" ? "waits on the ridge" : "is out in the field";
+        const stay = scene.focused?.id;
+        void apply(
+          (current) =>
+            addSheep(current, target, {
+              title: titleField.input.value,
+              home: home.input.value,
+              deadline,
+              horizon: horizon.input.value,
+            }).state,
+          `${probe.sheep.title} ${where}.`,
+          stay,
+        );
+      } catch (error) {
+        fail(error);
+      }
+    });
+    addDialog.append(form);
   };
 
   const render = () => {
@@ -316,7 +467,16 @@ export function shepherding(
     return li;
   };
 
-  return { ridgeButton, dialog, open, isOpen: () => !dialog.hidden, close };
+  return {
+    ridgeButton,
+    addButton,
+    dialog,
+    addDialog,
+    open,
+    openAdd,
+    isOpen: () => !dialog.hidden || !addDialog.hidden,
+    close,
+  };
 }
 
 /** A field that is still a plain count shows unnamed sheep until one is touched. */

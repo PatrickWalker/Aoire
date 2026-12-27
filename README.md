@@ -9,14 +9,14 @@ Aoire is a small farm for looking at work instead of a list. Each walled field i
 | On the farm | In the work |
 | --- | --- |
 | Sheep grazing in a field | Active bets, at most three in a field |
-| Sheep tucked behind the pen's front wall and wooden gate | Shipped this week |
+| Sheep tucked behind a quiet corner pen's front wall and wooden gate | Shipped this week. In the overview the pen is drawn only when that field has penned sheep |
 | Soft wool mist sitting on a field | Unchecked |
 | Overgrowth | Untended. 0 is a bright meadow, then duller grass and wall tufts, then brambles, bracken and gorse |
 | A sheep standing in the mud | Blocked |
 | A fox perched on the field's stone wall | A real deadline |
 | The farmer and the collie | Active work, and the company you keep when you step out |
 | Faint sheep on the open hill | The backlog, left uncounted |
-| A hawthorn, cairn, reed bend, bench, standing stone, or two pitch markers | Which field you are looking at |
+| A hawthorn, cairn, reed bend, bench, standing stone, or two pitch markers, once a felt sprite exists | Which field you are looking at |
 | The corner tag | How many are out, and how many were penned this week |
 | The gatepost sign | The field's name, once you are out in it |
 
@@ -24,7 +24,7 @@ The view keeps a 16:9 frame. Everything is placed in a 1600×900 design space. T
 
 ## Shepherding
 
-Tap a field once you are out in it, then **Shepherd**. The **Ridge** button in the bar opens the upper open ridge.
+**Add a sheep** in the bar opens a form from the window or from a pasture. Choose the field, or the open ridge, then give the sheep a short title and what home (done) looks like. Out in a field, that pasture is already selected. Tap a field once you are out in it, then **Shepherd**, to tend the sheep already there. The **Ridge** button in the bar opens the upper open ridge.
 
 - **Add a sheep** with a short title and what home (done) looks like. Optionally add a real deadline (a date and a reason it is real) and a rough horizon. A pasture holds three; a fourth waits on the ridge, uncounted.
 - A sheep with a real deadline within 7 days, or overdue, puts the fox on the wall. It leaves when that sheep is penned, let go, or its date is further out.
@@ -108,7 +108,7 @@ A field is a key in `fields`. On the painted Hillside the keys are its slot name
 - `penned` — sheep drawn inside the stone pen, behind the front wall and gate.
 - `untended` — from `0` to `1`. `0` is a bright, short meadow. Around `0.2`–`0.5` the grass dulls and tufts creep in along the walls. From `0.6` upward, brambles, bracken and gorse push inward. While `farmer` is in `status`, the field is drawn kept: work clears it back to tidy pasture, and the stored level stays put for when the work moves on.
 - `status` — any of `farmer`, `fog`, `mud`, `fox`. A field may carry more than one. An empty list is a quiet field. The mist toggle still uses the `fog` key.
-- `landmark` — optional: `hawthorn`, `cairn`, `bench`, `reeds`, `standing-stone`, or `pitch-markers`.
+- `landmark` — optional: `hawthorn`, `cairn`, `bench`, `reeds`, `standing-stone`, or `pitch-markers`. The hillside draws it only when a matching felt sprite is in the manifest.
 - `backlog` — how many faint sheep sit on the open hill. They are not part of the corner count.
 
 The corner tag is computed from the state: the sum of `active` ("out") and the sum of `penned` ("penned this week").
@@ -208,7 +208,7 @@ The registry is stored apart from the farm state, so a name and a sheep count ne
 
 **At the window** is the rolling hillside. Drag to pan, and pinch or scroll to zoom, so a narrow screen can turn across the valley. On the Panorama a strip of numbered buttons jumps to a valley section, the ‹ and › buttons or the left and right arrow keys move one section, and a sideways scroll pans along the valley. The corner tag stays in the frame as you pan. The **Aoire** chip opens layer switches for mist, fox, mud, the farmer (and the collie), the backlog, and motion. Closing a switch hides that layer. **Growth** sits with them and cycles `as written`, `kept`, `slipping`, and `overgrown`.
 
-Click a field, or press **Evening round**, to step **out in the field**. The camera frames that pasture with the farmer, the collie, the active sheep, the wooden-gated pen, and a gatepost sign with the field's name on the board. **‹ Prev** and **Next ›**, the left and right arrow keys, step through the fields. **To the window** or Escape goes back to the hillside. The **out in the field** switch in the chip goes in and out too.
+Click a field, or press **Evening round**, to step **out in the field**. The camera frames that pasture with the farmer, the collie, the active sheep, the wooden-gated pen, and a modest gatepost sign with the field's name on the board. **‹ Prev** and **Next ›**, the left and right arrow keys, step through the fields. **To the window** or Escape goes back to the hillside. The **out in the field** switch in the chip goes in and out too. **Add a sheep** stays in the bar in both views.
 
 In the pasture, click the field again to read how untended it is and its status. Click it once more, click open ground, or press Escape to put the card away.
 

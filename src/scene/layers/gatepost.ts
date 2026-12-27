@@ -26,17 +26,24 @@ export class GatepostLayer {
     textures: Map<string, Texture>,
   ) {
     const spec = requireSpec(data.sprites, "gatepost-sign.png");
-    this.sprite = spriteFrom(textures, spec, Math.max(spec.displayWidth, 148));
+    this.sprite = spriteFrom(textures, spec, spec.displayWidth);
     this.title = new Text({
       text: "",
       style: {
         fontFamily: FONT,
-        fontSize: 18,
+        fontSize: 14,
         fontWeight: "bold",
-        fill: "#3d2a17",
+        fill: "#f6f0e2",
         align: "center",
         wordWrap: true,
-        wordWrapWidth: 120,
+        wordWrapWidth: 80,
+        stroke: { color: "#2c2116", width: 3, join: "round" },
+        dropShadow: {
+          color: "#1a120c",
+          alpha: 0.4,
+          blur: 2,
+          distance: 1,
+        },
       },
     });
     this.title.anchor.set(0.5);
@@ -56,9 +63,8 @@ export class GatepostLayer {
       return;
     }
     const spec = requireSpec(this.data.sprites, "gatepost-sign.png");
-    // Small fields, as in the Jumbo template, get a sign in proportion to them.
-    const fits = (field.bounds[2] - field.bounds[0]) * 0.34;
-    const width = Math.min(Math.max(spec.displayWidth * Math.max(field.scale, 0.85), 156), fits);
+    // Keep the board modest: about the height of the shepherd, scaled with depth.
+    const width = Math.max(spec.displayWidth * Math.max(field.scale, 0.62) * 1.42, 86);
     const scale = width / spec.width;
     this.sprite.scale.set(scale);
     this.sprite.position.set(field.sign[0], field.sign[1]);
@@ -72,8 +78,8 @@ export class GatepostLayer {
       w: area.w * scale,
       h: area.h * scale,
     };
-    this.title.style.fontSize = Math.max(13, Math.round(this.board.h * 0.28));
-    this.title.style.wordWrapWidth = this.board.w - 10;
+    this.title.style.fontSize = Math.max(11, Math.round(this.board.h * 0.26));
+    this.title.style.wordWrapWidth = Math.max(24, this.board.w - 8);
     this.title.position.set(this.board.x + this.board.w / 2, this.board.y + this.board.h / 2);
     this.title.visible = !this.hideText;
   }
