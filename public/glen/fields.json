@@ -1,0 +1,1186 @@
+{
+  "version": 1,
+  "panorama": {
+    "width": 4280,
+    "height": 1200
+  },
+  "coordinateSystem": "Pixels of the 4280x1200 panorama, origin top-left, x right, y down. Every layer image is this size and shares this origin.",
+  "layers": [
+    {
+      "id": "sky-far-ridge",
+      "file": "layers/sky-far-ridge.webp",
+      "order": 0,
+      "parallax": 0.22
+    },
+    {
+      "id": "far-slope",
+      "file": "layers/far-slope.webp",
+      "order": 1,
+      "parallax": 0.42
+    },
+    {
+      "id": "middle",
+      "file": "layers/middle.webp",
+      "order": 2,
+      "parallax": 0.7
+    },
+    {
+      "id": "near-foreground",
+      "file": "layers/near-foreground.webp",
+      "order": 3,
+      "parallax": 1.0
+    }
+  ],
+  "parallaxNote": "parallax is the fraction of the camera pan applied to that layer. 1 moves with the foreground. Keep the camera clamped to the near-foreground layer so the edges stay covered. Sprites use the parallax of the layer their field sits on, except the gate and collie, which use the near-foreground.",
+  "spriteSizing": "Drawn width in panorama pixels = displayWidth * field.scale. Anchor is a fraction of the sprite: [0.5, 1] is bottom centre.",
+  "sprites": {
+    "sheep": {
+      "files": [
+        "sprites/sheep-idle.webp",
+        "sprites/sheep-graze.webp",
+        "sprites/sheep-walk.webp"
+      ],
+      "displayWidth": 118,
+      "anchor": [
+        0.5,
+        1
+      ]
+    },
+    "flock": {
+      "files": [
+        "sprites/flock-a.webp",
+        "sprites/flock-b.webp",
+        "sprites/flock-c.webp"
+      ],
+      "displayWidth": 210,
+      "anchor": [
+        0.5,
+        1
+      ]
+    },
+    "fox": {
+      "file": "sprites/fox.webp",
+      "displayWidth": 92,
+      "anchor": [
+        0.5,
+        1
+      ]
+    },
+    "collie": {
+      "file": "sprites/collie.webp",
+      "displayWidth": 150,
+      "anchor": [
+        0.5,
+        1
+      ],
+      "optional": true
+    },
+    "gate": {
+      "file": "sprites/gate.webp",
+      "displayWidth": 280,
+      "anchor": [
+        0.5,
+        1
+      ]
+    },
+    "fog": {
+      "file": "sprites/fog.webp",
+      "displayWidth": 430,
+      "anchor": [
+        0.5,
+        0.5
+      ]
+    },
+    "overgrowth": {
+      "file": "sprites/overgrowth.webp",
+      "displayWidth": 340,
+      "anchor": [
+        0.5,
+        1
+      ]
+    }
+  },
+  "gate": {
+    "x": 1680,
+    "y": 868,
+    "scale": 1.0,
+    "layer": "near-foreground",
+    "anchor": "bottom-centre",
+    "displayWidth": 280,
+    "note": "Single wooden gate in the foreground wall, slightly left of centre. Finished sheep come home here."
+  },
+  "collie": {
+    "x": 1380,
+    "y": 860,
+    "scale": 1.0,
+    "layer": "near-foreground",
+    "optional": true,
+    "note": "Optional, beside the gate. Do not put a collie in each field."
+  },
+  "fields": [
+    {
+      "id": "fu1",
+      "band": "far-upper",
+      "layer": "far-slope",
+      "centroid": [
+        343,
+        252
+      ],
+      "anchor": [
+        343,
+        260
+      ],
+      "scale": 0.393,
+      "polygon": [
+        [
+          0,
+          260
+        ],
+        [
+          96,
+          234
+        ],
+        [
+          156,
+          222
+        ],
+        [
+          288,
+          211
+        ],
+        [
+          396,
+          197
+        ],
+        [
+          600,
+          183
+        ],
+        [
+          640,
+          290
+        ],
+        [
+          304,
+          294
+        ],
+        [
+          0,
+          305
+        ]
+      ]
+    },
+    {
+      "id": "fu2",
+      "band": "far-upper",
+      "layer": "far-slope",
+      "centroid": [
+        921,
+        253
+      ],
+      "anchor": [
+        921,
+        261
+      ],
+      "scale": 0.395,
+      "polygon": [
+        [
+          600,
+          183
+        ],
+        [
+          756,
+          189
+        ],
+        [
+          912,
+          200
+        ],
+        [
+          1020,
+          211
+        ],
+        [
+          1200,
+          238
+        ],
+        [
+          1240,
+          253
+        ],
+        [
+          1280,
+          332
+        ],
+        [
+          1112,
+          306
+        ],
+        [
+          896,
+          294
+        ],
+        [
+          640,
+          290
+        ]
+      ]
+    },
+    {
+      "id": "fu3",
+      "band": "far-upper",
+      "layer": "far-slope",
+      "centroid": [
+        1593,
+        301
+      ],
+      "anchor": [
+        1593,
+        309
+      ],
+      "scale": 0.457,
+      "polygon": [
+        [
+          1240,
+          253
+        ],
+        [
+          1276,
+          266
+        ],
+        [
+          1396,
+          295
+        ],
+        [
+          1504,
+          289
+        ],
+        [
+          1600,
+          288
+        ],
+        [
+          1860,
+          231
+        ],
+        [
+          1900,
+          310
+        ],
+        [
+          1720,
+          328
+        ],
+        [
+          1504,
+          344
+        ],
+        [
+          1300,
+          335
+        ],
+        [
+          1280,
+          332
+        ]
+      ]
+    },
+    {
+      "id": "fu4",
+      "band": "far-upper",
+      "layer": "far-slope",
+      "centroid": [
+        2224,
+        243
+      ],
+      "anchor": [
+        2224,
+        251
+      ],
+      "scale": 0.382,
+      "polygon": [
+        [
+          1860,
+          231
+        ],
+        [
+          2076,
+          199
+        ],
+        [
+          2196,
+          199
+        ],
+        [
+          2328,
+          180
+        ],
+        [
+          2520,
+          175
+        ],
+        [
+          2560,
+          282
+        ],
+        [
+          2404,
+          284
+        ],
+        [
+          2104,
+          294
+        ],
+        [
+          1900,
+          310
+        ]
+      ]
+    },
+    {
+      "id": "fu5",
+      "band": "far-upper",
+      "layer": "far-slope",
+      "centroid": [
+        2867,
+        234
+      ],
+      "anchor": [
+        2867,
+        242
+      ],
+      "scale": 0.37,
+      "polygon": [
+        [
+          2520,
+          175
+        ],
+        [
+          2784,
+          173
+        ],
+        [
+          2916,
+          178
+        ],
+        [
+          3180,
+          199
+        ],
+        [
+          3220,
+          301
+        ],
+        [
+          3016,
+          290
+        ],
+        [
+          2728,
+          280
+        ],
+        [
+          2560,
+          282
+        ]
+      ]
+    },
+    {
+      "id": "fu6",
+      "band": "far-upper",
+      "layer": "far-slope",
+      "centroid": [
+        3566,
+        282
+      ],
+      "anchor": [
+        3566,
+        290
+      ],
+      "scale": 0.432,
+      "polygon": [
+        [
+          3180,
+          199
+        ],
+        [
+          3516,
+          217
+        ],
+        [
+          3756,
+          271
+        ],
+        [
+          3876,
+          289
+        ],
+        [
+          3960,
+          320
+        ],
+        [
+          4056,
+          344
+        ],
+        [
+          4164,
+          360
+        ],
+        [
+          4280,
+          371
+        ],
+        [
+          4280,
+          374
+        ],
+        [
+          3932,
+          352
+        ],
+        [
+          3584,
+          323
+        ],
+        [
+          3220,
+          301
+        ]
+      ]
+    },
+    {
+      "id": "fl1",
+      "band": "far-lower",
+      "layer": "far-slope",
+      "centroid": [
+        274,
+        345
+      ],
+      "anchor": [
+        274,
+        353
+      ],
+      "scale": 0.513,
+      "polygon": [
+        [
+          0,
+          396
+        ],
+        [
+          0,
+          305
+        ],
+        [
+          312,
+          294
+        ],
+        [
+          560,
+          290
+        ],
+        [
+          520,
+          391
+        ]
+      ]
+    },
+    {
+      "id": "fl2",
+      "band": "far-lower",
+      "layer": "far-slope",
+      "centroid": [
+        854,
+        348
+      ],
+      "anchor": [
+        854,
+        356
+      ],
+      "scale": 0.518,
+      "polygon": [
+        [
+          520,
+          391
+        ],
+        [
+          560,
+          290
+        ],
+        [
+          896,
+          294
+        ],
+        [
+          1076,
+          303
+        ],
+        [
+          1180,
+          317
+        ],
+        [
+          1140,
+          416
+        ],
+        [
+          1080,
+          410
+        ],
+        [
+          864,
+          398
+        ],
+        [
+          624,
+          390
+        ]
+      ]
+    },
+    {
+      "id": "fl3",
+      "band": "far-lower",
+      "layer": "far-slope",
+      "centroid": [
+        1508,
+        392
+      ],
+      "anchor": [
+        1508,
+        400
+      ],
+      "scale": 0.575,
+      "polygon": [
+        [
+          1140,
+          416
+        ],
+        [
+          1180,
+          317
+        ],
+        [
+          1300,
+          335
+        ],
+        [
+          1480,
+          344
+        ],
+        [
+          1660,
+          333
+        ],
+        [
+          1820,
+          318
+        ],
+        [
+          1780,
+          480
+        ],
+        [
+          1516,
+          451
+        ]
+      ]
+    },
+    {
+      "id": "fl4",
+      "band": "far-lower",
+      "layer": "far-slope",
+      "centroid": [
+        2158,
+        409
+      ],
+      "anchor": [
+        2158,
+        417
+      ],
+      "scale": 0.597,
+      "polygon": [
+        [
+          1820,
+          318
+        ],
+        [
+          2108,
+          294
+        ],
+        [
+          2480,
+          283
+        ],
+        [
+          2440,
+          558
+        ],
+        [
+          2080,
+          513
+        ],
+        [
+          1780,
+          480
+        ]
+      ]
+    },
+    {
+      "id": "fl5",
+      "band": "far-lower",
+      "layer": "far-slope",
+      "centroid": [
+        2800,
+        442
+      ],
+      "anchor": [
+        2800,
+        450
+      ],
+      "scale": 0.64,
+      "polygon": [
+        [
+          2480,
+          283
+        ],
+        [
+          2720,
+          280
+        ],
+        [
+          2996,
+          289
+        ],
+        [
+          3140,
+          297
+        ],
+        [
+          3100,
+          632
+        ],
+        [
+          2692,
+          589
+        ],
+        [
+          2440,
+          558
+        ]
+      ]
+    },
+    {
+      "id": "fl6",
+      "band": "far-lower",
+      "layer": "far-slope",
+      "centroid": [
+        3432,
+        488
+      ],
+      "anchor": [
+        3432,
+        496
+      ],
+      "scale": 0.699,
+      "polygon": [
+        [
+          3140,
+          297
+        ],
+        [
+          3344,
+          307
+        ],
+        [
+          3760,
+          338
+        ],
+        [
+          3720,
+          685
+        ],
+        [
+          3100,
+          632
+        ]
+      ]
+    },
+    {
+      "id": "fl7",
+      "band": "far-lower",
+      "layer": "far-slope",
+      "centroid": [
+        4011,
+        535
+      ],
+      "anchor": [
+        4011,
+        543
+      ],
+      "scale": 0.76,
+      "polygon": [
+        [
+          3760,
+          338
+        ],
+        [
+          3916,
+          351
+        ],
+        [
+          4280,
+          374
+        ],
+        [
+          4280,
+          731
+        ],
+        [
+          3720,
+          685
+        ]
+      ]
+    },
+    {
+      "id": "m1",
+      "band": "middle",
+      "layer": "middle",
+      "centroid": [
+        575,
+        453
+      ],
+      "anchor": [
+        575,
+        461
+      ],
+      "scale": 0.654,
+      "polygon": [
+        [
+          0,
+          480
+        ],
+        [
+          0,
+          400
+        ],
+        [
+          600,
+          394
+        ],
+        [
+          940,
+          406
+        ],
+        [
+          1100,
+          416
+        ],
+        [
+          1220,
+          428
+        ],
+        [
+          1240,
+          426
+        ],
+        [
+          1300,
+          410
+        ],
+        [
+          1400,
+          390
+        ],
+        [
+          1440,
+          387
+        ],
+        [
+          1400,
+          390
+        ],
+        [
+          1300,
+          410
+        ],
+        [
+          1200,
+          436
+        ],
+        [
+          1000,
+          496
+        ],
+        [
+          900,
+          520
+        ],
+        [
+          780,
+          530
+        ],
+        [
+          500,
+          510
+        ]
+      ]
+    },
+    {
+      "id": "m2",
+      "band": "middle",
+      "layer": "middle",
+      "centroid": [
+        2072,
+        470
+      ],
+      "anchor": [
+        2072,
+        478
+      ],
+      "scale": 0.675,
+      "polygon": [
+        [
+          1450,
+          386
+        ],
+        [
+          2500,
+          482
+        ],
+        [
+          2500,
+          553
+        ],
+        [
+          2220,
+          519
+        ],
+        [
+          1600,
+          430
+        ],
+        [
+          1450,
+          406
+        ]
+      ]
+    },
+    {
+      "id": "m3",
+      "band": "middle",
+      "layer": "middle",
+      "centroid": [
+        2873,
+        494
+      ],
+      "anchor": [
+        2873,
+        502
+      ],
+      "scale": 0.707,
+      "polygon": [
+        [
+          2510,
+          480
+        ],
+        [
+          2790,
+          410
+        ],
+        [
+          2910,
+          386
+        ],
+        [
+          3010,
+          371
+        ],
+        [
+          3130,
+          365
+        ],
+        [
+          3130,
+          609
+        ],
+        [
+          2810,
+          585
+        ],
+        [
+          2510,
+          554
+        ]
+      ]
+    },
+    {
+      "id": "m4",
+      "band": "middle",
+      "layer": "middle",
+      "centroid": [
+        3434,
+        514
+      ],
+      "anchor": [
+        3434,
+        522
+      ],
+      "scale": 0.733,
+      "polygon": [
+        [
+          3140,
+          366
+        ],
+        [
+          3740,
+          432
+        ],
+        [
+          3740,
+          650
+        ],
+        [
+          3140,
+          610
+        ]
+      ]
+    },
+    {
+      "id": "m5",
+      "band": "middle",
+      "layer": "middle",
+      "centroid": [
+        4007,
+        563
+      ],
+      "anchor": [
+        4007,
+        571
+      ],
+      "scale": 0.797,
+      "polygon": [
+        [
+          3750,
+          434
+        ],
+        [
+          4110,
+          473
+        ],
+        [
+          4279,
+          496
+        ],
+        [
+          4279,
+          678
+        ],
+        [
+          3750,
+          651
+        ]
+      ]
+    },
+    {
+      "id": "n1",
+      "band": "near",
+      "layer": "near-foreground",
+      "centroid": [
+        791,
+        563
+      ],
+      "anchor": [
+        791,
+        571
+      ],
+      "scale": 0.797,
+      "polygon": [
+        [
+          0,
+          480
+        ],
+        [
+          500,
+          510
+        ],
+        [
+          780,
+          530
+        ],
+        [
+          900,
+          520
+        ],
+        [
+          1000,
+          496
+        ],
+        [
+          1200,
+          436
+        ],
+        [
+          1300,
+          410
+        ],
+        [
+          1400,
+          390
+        ],
+        [
+          1440,
+          387
+        ],
+        [
+          1460,
+          407
+        ],
+        [
+          1500,
+          412
+        ],
+        [
+          1500,
+          634
+        ],
+        [
+          420,
+          666
+        ],
+        [
+          0,
+          668
+        ]
+      ]
+    },
+    {
+      "id": "n2",
+      "band": "near",
+      "layer": "near-foreground",
+      "centroid": [
+        1795,
+        550
+      ],
+      "anchor": [
+        1795,
+        558
+      ],
+      "scale": 0.78,
+      "polygon": [
+        [
+          1510,
+          414
+        ],
+        [
+          1690,
+          443
+        ],
+        [
+          2120,
+          505
+        ],
+        [
+          2120,
+          646
+        ],
+        [
+          2000,
+          650
+        ],
+        [
+          1510,
+          634
+        ]
+      ]
+    },
+    {
+      "id": "n3",
+      "band": "near",
+      "layer": "near-foreground",
+      "centroid": [
+        2600,
+        612
+      ],
+      "anchor": [
+        2600,
+        620
+      ],
+      "scale": 0.86,
+      "polygon": [
+        [
+          2130,
+          506
+        ],
+        [
+          2350,
+          536
+        ],
+        [
+          2570,
+          561
+        ],
+        [
+          2810,
+          585
+        ],
+        [
+          3160,
+          611
+        ],
+        [
+          3160,
+          692
+        ],
+        [
+          2360,
+          650
+        ],
+        [
+          2200,
+          644
+        ],
+        [
+          2130,
+          646
+        ]
+      ]
+    },
+    {
+      "id": "n4",
+      "band": "near",
+      "layer": "near-foreground",
+      "centroid": [
+        3687,
+        679
+      ],
+      "anchor": [
+        3687,
+        687
+      ],
+      "scale": 0.946,
+      "polygon": [
+        [
+          3170,
+          612
+        ],
+        [
+          3710,
+          649
+        ],
+        [
+          4279,
+          678
+        ],
+        [
+          4279,
+          734
+        ],
+        [
+          3170,
+          692
+        ]
+      ]
+    }
+  ]
+}

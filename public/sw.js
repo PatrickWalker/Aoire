@@ -10,7 +10,7 @@
  *
  * Bump SHELL to drop old caches after a change to this file.
  */
-const SHELL = "aoire-shell-v1";
+const SHELL = "aoire-shell-v2";
 const PRECACHE = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {

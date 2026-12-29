@@ -7,17 +7,16 @@ import { TOGGLE_KEYS, type ToggleKey } from "../scene/toggles";
 import { downloadCanvas } from "../export/capture";
 import { backupSection } from "./backup";
 import { landRegistry, type Farm } from "./registry";
+import { tiltAvailable } from "../scene/glen/tilt";
 import { shepherding } from "./shepherd";
 
 interface Inspected {
   id: string;
-  name: string;
-  centre: readonly [number, number];
+  field: FieldDef;
 }
 
-const WINDOW_LABEL = "Aoire hillside. Click a field to step out into it.";
+const WINDOW_LABEL = "Aoire glen. Drag to look along the valley. Tap a field for its card.";
 const TAP_SLOP = 10;
-const SWIPE = 48;
 
 export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): void {
   const controls = document.createElement("div");
@@ -71,58 +70,40 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
   const evening = document.createElement("button");
   evening.type = "button";
   evening.textContent = "Evening round";
-  evening.title = "Step out into the first pasture";
+  evening.title = "Walk the glen, field by field";
   evening.addEventListener("click", () => view(scene.tour[0]));
+
+  // Tilt is a quiet extra. It is only offered where a phone could use it, and
+  // only asks (iOS) once it is tapped. If it is refused, dragging still works.
+  const tilt = document.createElement("button");
+  tilt.type = "button";
+  tilt.textContent = "Tilt";
+  tilt.title = "Tilt your phone to look along the valley";
+  tilt.setAttribute("aria-pressed", "false");
+  tilt.hidden = !tiltAvailable();
+  tilt.addEventListener("click", () => {
+    if (tilt.getAttribute("aria-pressed") === "true") {
+      scene.disableTilt();
+      tilt.setAttribute("aria-pressed", "false");
+      return;
+    }
+    void scene.enableTilt().then((on) => {
+      tilt.setAttribute("aria-pressed", on ? "true" : "false");
+      if (!on) {
+        tilt.textContent = "No tilt";
+        setTimeout(() => (tilt.textContent = "Tilt"), 1600);
+      }
+    });
+  });
 
   const nav = document.createElement("div");
   nav.className = "bar";
   nav.hidden = true;
   nav.append(
     navButton("‹ Prev", "Previous field", () => step(-1)),
-    navButton("To the window", "Back to the window view", () => view(null)),
+    navButton("Done", "Stop walking the glen", () => view(null)),
     navButton("Next ›", "Next field", () => step(1)),
   );
-
-  const sectionBar = document.createElement("div");
-  sectionBar.className = "bar sections";
-  sectionBar.setAttribute("role", "group");
-  sectionBar.setAttribute("aria-label", "Valley sections");
-  let painted = "";
-  const paintSections = () => {
-    const count = scene.sections;
-    const here = scene.section;
-    const key = `${count}:${here}:${scene.focused ? "in" : "out"}`;
-    if (key === painted) return;
-    painted = key;
-    sectionBar.hidden = count < 2 || scene.focused !== null;
-    sectionBar.replaceChildren(
-      navButton("\u2039", "Section to the left", () => scene.lookAtSection(-1, true)),
-    );
-    for (let section = 0; section < count; section++) {
-      const dot = document.createElement("button");
-      dot.type = "button";
-      dot.className = "section-dot";
-      dot.textContent = String(section + 1);
-      dot.title = `Valley section ${section + 1}`;
-      dot.setAttribute("aria-label", `Valley section ${section + 1} of ${count}`);
-      dot.setAttribute("aria-pressed", section === here ? "true" : "false");
-      dot.addEventListener("click", () => scene.lookAtSection(section));
-      sectionBar.append(dot);
-    }
-    sectionBar.append(navButton("\u203a", "Section to the right", () => scene.lookAtSection(1, true)));
-  };
-  scene.app.ticker.add(paintSections);
-
-  const closeUp = document.createElement("button");
-  closeUp.type = "button";
-  closeUp.className = "toggle";
-  closeUp.setAttribute("aria-pressed", "false");
-  const closeUpMark = document.createElement("span");
-  closeUpMark.className = "mark";
-  closeUpMark.setAttribute("aria-hidden", "true");
-  closeUp.append(closeUpMark, document.createTextNode("out in the field"));
-  closeUp.addEventListener("click", () => view(scene.focused ? null : lastViewed));
-  panel.append(closeUp);
 
   let lastViewed: FieldDef = scene.tour[0];
 
@@ -131,12 +112,11 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
     if (field) lastViewed = field;
     scene.lookAt(field);
     nav.hidden = !field;
-    closeUp.setAttribute("aria-pressed", field ? "true" : "false");
     const badge = field && scene.badgeText(field);
     scene.app.canvas.setAttribute(
       "aria-label",
       badge
-        ? `Out in the field, ${badge.name}: ${badge.counts}. Arrow keys step between fields.`
+        ? `${badge.name}: ${badge.counts}. Arrow keys step between fields.`
         : WINDOW_LABEL,
     );
   };
@@ -148,7 +128,6 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
       view(null);
       lastViewed = scene.tour[0] ?? lastViewed;
       evening.hidden = scene.tour.length === 0;
-      painted = "";
     });
   let templates = buildTemplates();
   panel.append(templates);
@@ -157,14 +136,12 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
   const redrawn = () => {
     clear();
     nav.hidden = true;
-    closeUp.setAttribute("aria-pressed", "false");
     scene.app.canvas.setAttribute("aria-label", WINDOW_LABEL);
     lastViewed = scene.tour[0] ?? lastViewed;
     evening.hidden = scene.tour.length === 0;
     const fresh = buildTemplates();
     templates.replaceWith(fresh);
     templates = fresh;
-    painted = "";
   };
   const registry = landRegistry(scene, farm, redrawn, (id) => {
     const field = scene.tour.find((entry) => entry.id === id);
@@ -186,8 +163,8 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
     view(tour[(index + by + tour.length) % tour.length]);
   };
 
-  bar.append(chip, evening, shepherd.addButton, registry.button, shepherd.ridgeButton, savePng, saveEink);
-  controls.append(panel, nav, sectionBar, bar);
+  bar.append(chip, evening, shepherd.addButton, registry.button, shepherd.ridgeButton, tilt, savePng, saveEink);
+  controls.append(panel, nav, bar);
 
   const card = document.createElement("aside");
   card.className = "card";
@@ -222,7 +199,8 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
 
   const placeCard = () => {
     if (!inspected || card.hidden) return;
-    const anchor = scene.designToClient(inspected.centre);
+    const anchor = scene.clientPointOf(inspected.field);
+    if (!anchor) return;
     const margin = 12;
     const width = card.offsetWidth;
     const height = card.offsetHeight;
@@ -244,91 +222,51 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
 
   root.append(controls, card, registry.dialog, shepherd.dialog, shepherd.addDialog);
 
-  let press: { id: number; x: number; y: number; lastX: number; lastY: number; dragged: boolean } | null = null;
-  const pointers = new Map<number, { x: number; y: number }>();
-  let pinch: { distance: number } | null = null;
+  // One finger or mouse drags the glen. Buttons and cards sit above the canvas
+  // in the page, so a tap on them never reaches this.
+  let press: { id: number; x: number; lastX: number; lastT: number; y: number; dragged: boolean } | null = null;
+  let speed = 0;
 
   scene.app.canvas.addEventListener("pointerdown", (event) => {
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      pinch = { distance: Math.hypot(a.x - b.x, a.y - b.y) };
-      press = null;
-      return;
-    }
-    if (!event.isPrimary || event.button !== 0) return;
-    press = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY,
-      dragged: false,
-    };
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    scene.fling(0);
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, lastT: event.timeStamp, dragged: false };
+    speed = 0;
     scene.app.canvas.setPointerCapture(event.pointerId);
   });
 
   scene.app.canvas.addEventListener("pointermove", (event) => {
-    if (pointers.has(event.pointerId)) {
-      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    }
-    if (pinch && pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      const distance = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinch.distance > 0) {
-        scene.zoomAt(distance / pinch.distance, (a.x + b.x) / 2, (a.y + b.y) / 2);
-      }
-      pinch.distance = distance;
-      return;
-    }
     if (!press || press.id !== event.pointerId) return;
-    const dx = event.clientX - press.x;
-    const dy = event.clientY - press.y;
-    if (!press.dragged && Math.hypot(dx, dy) <= TAP_SLOP) return;
+    if (!press.dragged && Math.hypot(event.clientX - press.x, event.clientY - press.y) <= TAP_SLOP) return;
     press.dragged = true;
-    scene.pan(event.clientX - press.lastX, event.clientY - press.lastY);
+    const dx = event.clientX - press.lastX;
+    const dt = Math.max(1, event.timeStamp - press.lastT) / 1000;
+    // Smoothed, so a pause before letting go does not throw the view.
+    speed = speed * 0.6 + (dx / dt) * 0.4;
+    scene.drag(dx);
     press.lastX = event.clientX;
-    press.lastY = event.clientY;
+    press.lastT = event.timeStamp;
   });
 
-  const endPointer = (event: PointerEvent) => {
-    pointers.delete(event.pointerId);
-    if (pointers.size < 2) pinch = null;
-  };
-
-  scene.app.canvas.addEventListener("pointercancel", (event) => {
-    endPointer(event);
+  scene.app.canvas.addEventListener("pointercancel", () => {
     press = null;
   });
 
   scene.app.canvas.addEventListener("pointerup", (event) => {
-    endPointer(event);
     if (!press || press.id !== event.pointerId) return;
-    const dx = event.clientX - press.x;
-    const dy = event.clientY - press.y;
-    const dragged = press.dragged;
+    const { dragged, lastT } = press;
     press = null;
-    if (dragged || Math.hypot(dx, dy) > TAP_SLOP) {
-      if (!scene.focused && Math.abs(dx) >= SWIPE && Math.abs(dx) > Math.abs(dy) && Math.hypot(dx, dy) < 80) {
-        // A short sideways flick still counts as looking, not a field tap.
-      }
+    if (dragged) {
+      // Held still before letting go means no glide.
+      scene.fling(event.timeStamp - lastT > 90 ? 0 : speed);
       return;
     }
-
-    const [x, y] = scene.clientToDesign(event.clientX, event.clientY);
-    const field = scene.pick(x, y);
-    if (!field) {
+    const field = scene.pick(event.clientX, event.clientY);
+    if (!field || inspected?.id === field.id) {
       clear();
       return;
     }
-    if (scene.focused?.id !== field.id) {
-      view(field);
-      return;
-    }
-    if (inspected?.id === field.id) {
-      clear();
-      return;
-    }
+    scene.lookAt(field, false);
     const state: FieldState | undefined = scene.data.state.fields[field.id];
     eyebrow.textContent = field.id;
     heading.textContent = field.name;
@@ -337,14 +275,13 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
     const sheep = state?.active ?? 0;
     active.textContent = sheep === 1 ? "1 active sheep" : `${sheep} active sheep`;
     const shipped = state?.penned ?? 0;
-    penned.textContent =
-      shipped === 1 ? "1 penned this week" : `${shipped} penned this week`;
+    penned.textContent = shipped === 1 ? "1 penned this week" : `${shipped} penned this week`;
     pasture.textContent = pastureLine(state);
     const flags = state?.status ?? [];
     const quiet = flags.length === 0 && pastureStage(state?.untended ?? 0) === "kept";
     status.hidden = flags.length === 0 && !quiet;
     status.textContent = flags.length > 0 ? flags.join(" · ") : "quiet";
-    inspected = { id: field.id, name: field.name, centre: field.centre };
+    inspected = { id: field.id, field };
     card.hidden = false;
     placeCard();
   });
@@ -353,16 +290,13 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
     "wheel",
     (event) => {
       event.preventDefault();
-      if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
-        // A sideways scroll turns the head along the valley.
-        scene.pan(-event.deltaX, 0);
-        return;
-      }
-      const factor = event.deltaY < 0 ? 1.08 : 1 / 1.08;
-      scene.zoomAt(factor, event.clientX, event.clientY);
+      scene.drag(-(Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY));
     },
     { passive: false },
   );
+
+  // The card stays on its field while the glen moves.
+  scene.app.ticker.add(placeCard);
 
   window.addEventListener("resize", placeCard);
   window.addEventListener("keydown", (event) => {
@@ -391,9 +325,6 @@ export function mountOverlay(root: HTMLElement, scene: FarmScene, farm: Farm): v
     } else if (scene.focused && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
       event.preventDefault();
       step(event.key === "ArrowLeft" ? -1 : 1);
-    } else if (!scene.focused && scene.sections > 1 && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
-      event.preventDefault();
-      scene.lookAtSection(event.key === "ArrowLeft" ? -1 : 1, true);
     }
   });
 }
