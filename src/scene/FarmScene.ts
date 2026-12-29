@@ -1,22 +1,16 @@
-import { Application, Container, type Ticker } from "pixi.js";
-import { counterLabel, sceneFor } from "../data/load";
-import type { FarmState, FieldDef, Point, SceneData } from "../data/types";
-import { stampBadge, stampNameOnBoard } from "../export/badge";
+import { Application, Container, Graphics, Sprite, type Texture, type Ticker } from "pixi.js";
+import { sceneFor } from "../data/load";
+import { SOFT_CAP, foxNear } from "../data/shepherd";
+import type { FarmState, FieldDef, Point, SceneData, Sheep } from "../data/types";
 import { capturePixels, pixelsToCanvas } from "../export/capture";
 import { floydSteinberg } from "../export/dither";
-import { Camera, fieldPose, overviewPose, sectionAt, type Frame, type Pose } from "./camera";
-import { polygonArea, pointInPolygon } from "./geometry";
-import { BackgroundLayer } from "./layers/background";
-import { BacklogLayer } from "./layers/backlog";
-import { CounterLayer } from "./layers/counter";
-import { GatepostLayer } from "./layers/gatepost";
-import { PensLayer } from "./layers/pens";
-import { RoamingLayer } from "./layers/roaming";
-import { GrowthLayer } from "./layers/growth";
-import { LandmarksLayer } from "./layers/landmarks";
-import { StatusLayer } from "./layers/status";
-import { type GrowthPreview, nextGrowthPreview } from "./pasture";
-import { loadTextures } from "./textures";
+import { pointInPolygon, polygonArea } from "./geometry";
+import { type GlenArt, type GlenField, loadGlen } from "./glen/manifest";
+import { PanCamera } from "./glen/pan";
+import { assignSlots, hash } from "./glen/slots";
+import { startTilt } from "./glen/tilt";
+import { type Walker, newWalker, stepWalker } from "./glen/wander";
+import { type GrowthPreview, SLIP_AT, nextGrowthPreview, visibleUntended } from "./pasture";
 import { defaultToggles, type ToggleKey, type Toggles } from "./toggles";
 
 export interface BadgeText {
@@ -24,43 +18,59 @@ export interface BadgeText {
   counts: string;
 }
 
-interface Updatable {
-  update(dt: number, time: number): void;
-  apply(toggles: Toggles): void;
+/** One open piece of work, drifting in or near its flock's field. */
+interface Actor {
+  key: string;
+  slot: GlenField;
+  walker: Walker;
+  deadline: boolean;
+  sprite: Sprite;
+  fox: Sprite | null;
 }
 
+interface Hold {
+  id: string;
+  parallax: number;
+  holder: Container;
+  ground: Container;
+  actors: Container;
+}
+
+/**
+ * One wide, pannable glen. Four parallax layers from public/glen, with the
+ * farm's fields standing as flocks in glen fields. The farm state is drawn
+ * as it is: nothing here changes it.
+ */
 export class FarmScene {
-  readonly world = new Container();
-  private toggles: Toggles;
+  private toggles: Toggles = defaultToggles();
   private growthPreview: GrowthPreview = "written";
-  private growth: GrowthLayer | null = null;
-  private backlog: BacklogLayer | null = null;
-  private counter: CounterLayer | null = null;
-  private status: StatusLayer | null = null;
-  private gatepost: GatepostLayer | null = null;
-  private pens: PensLayer | null = null;
-  private time = 0;
-  private readonly layers: Updatable[] = [];
-  private ready = false;
-  private tick: ((ticker: Ticker) => void) | null = null;
   private current: SceneData;
-  private viewSize: readonly [number, number] = [1600, 900];
-  private camera: Camera;
-  /** The template being previewed, or null when the state and field count choose. */
+  private art: GlenArt | null = null;
+  private holds: Hold[] = [];
+  private readonly stage = new Container();
+  private cam = new PanCamera(() => this.maxCam());
+  private view: readonly [number, number] = [1, 1];
+  private placed = new Map<string, GlenField>();
+  private walkers = new Map<string, Walker>();
+  private actors: Actor[] = [];
+  private fogs: { sprite: Sprite; base: number; seed: number }[] = [];
+  private busy = 0;
+  private time = 0;
+  private tick: ((ticker: Ticker) => void) | null = null;
   private requested: string | null = null;
   private focus: FieldDef | null = null;
+  private stopTilt: (() => void) | null = null;
+  private ready = false;
 
   constructor(
     readonly app: Application,
     data: SceneData,
   ) {
     this.current = data;
-    this.toggles = defaultToggles();
-    this.world.eventMode = "none";
-    this.camera = new Camera(frameOf(data));
+    this.cam.calm = !this.toggles.motion;
+    this.app.stage.addChild(this.stage);
   }
 
-  /** The farm as drawn: the template, and the fields on its slots. */
   get data(): SceneData {
     return this.current;
   }
@@ -69,233 +79,271 @@ export class FarmScene {
     return this.toggles;
   }
 
-  /** The field in close-up, or null at the window. */
+  /** The field last stepped to, or null. The glen has no close-up. */
   get focused(): FieldDef | null {
     return this.focus;
-  }
-
-  /** Frame-wide valley sections: 1 except on the Panorama. */
-  get sections(): number {
-    return this.data.map.sections;
-  }
-
-  /** The valley section the frame is over, counting from 0. */
-  get section(): number {
-    return sectionAt(this.camera.pose, frameOf(this.data));
-  }
-
-  /** The section a field stands in, counting from 0. */
-  sectionOf(field: FieldDef): number {
-    return Math.min(
-      this.sections - 1,
-      Math.floor(field.centre[0] / this.data.map.canvas[0]),
-    );
-  }
-
-  /** Fields section by section, each from the far ridge down to the foreground, left to right. */
-  get tour(): FieldDef[] {
-    return [...this.data.map.fields].sort(
-      (a, b) =>
-        this.sectionOf(a) - this.sectionOf(b) ||
-        a.centre[1] - b.centre[1] ||
-        a.centre[0] - b.centre[0],
-    );
-  }
-
-  /** Turn the head to a valley section, or by a number of sections with `relative`. */
-  lookAtSection(section: number, relative = false): void {
-    if (this.focus) return;
-    const next = Math.min(
-      this.sections - 1,
-      Math.max(0, relative ? this.section + section : section),
-    );
-    this.camera.aim(overviewPose(frameOf(this.data), next), !this.toggles.motion);
-    this.frame();
-  }
-
-  badgeText(field: FieldDef): BadgeText {
-    const state = this.data.state.fields[field.id];
-    return {
-      name: field.name,
-      counts: `${state?.active ?? 0} active · ${state?.penned ?? 0} penned`,
-    };
-  }
-
-  /** Move into one pasture, or back to the window with null. */
-  lookAt(field: FieldDef | null): void {
-    // Coming back to the window, stay over the section the field is in.
-    const section = field ? this.section : this.focus ? this.sectionOf(this.focus) : this.section;
-    this.focus = field;
-    this.status?.setFocus(field?.id ?? null);
-    this.pens?.setFocus(field?.id ?? null);
-    this.gatepost?.show(field, field ? this.badgeText(field).name : "");
-    const frame = frameOf(this.data);
-    this.camera.aim(
-      field ? fieldPose(field, frame) : overviewPose(frame, section),
-      !this.toggles.motion,
-    );
-    this.frame();
   }
 
   get pasturePreview(): GrowthPreview {
     return this.growthPreview;
   }
 
+  /** Fields from left to right along the valley, then any with no glen field. */
+  get tour(): FieldDef[] {
+    const x = (field: FieldDef) => this.placed.get(field.id)?.centroid[0] ?? Number.POSITIVE_INFINITY;
+    return [...this.current.map.fields].sort((a, b) => x(a) - x(b) || a.order - b.order);
+  }
+
+  badgeText(field: FieldDef): BadgeText {
+    const state = this.current.state.fields[field.id];
+    return { name: field.name, counts: `${state?.active ?? 0} active · ${state?.penned ?? 0} penned` };
+  }
+
   async load(): Promise<void> {
-    const data = this.data;
-    const textures = await loadTextures(data.sprites, data.map.background);
-    this.clear();
-    const props = new Container();
-    props.sortableChildren = true;
-    props.eventMode = "none";
-
-    const background = new BackgroundLayer(data);
-    const backlog = new BacklogLayer(this.data, textures);
-    const pens = new PensLayer(this.data, props, textures);
-    this.pens = pens;
-    pens.setFocus(this.focus?.id ?? null);
-    const roaming = new RoamingLayer(this.data, props, textures);
-    const status = new StatusLayer(this.data, props, textures);
-    const growth = new GrowthLayer(this.data, props, textures);
-    const gatepost = new GatepostLayer(this.data, textures);
-    this.growth = growth;
-    this.backlog = backlog;
-    this.status = status;
-    this.gatepost = gatepost;
-    new LandmarksLayer(this.data, props, textures);
-    const counter = new CounterLayer(this.data);
-    this.counter = counter;
-
-    this.world.addChild(background.view);
-    this.world.addChild(backlog.view);
-    this.world.addChild(props);
-    this.world.addChild(status.fogView);
-    this.world.addChild(gatepost.view);
-    this.world.addChild(background.foreground);
-    this.world.addChild(counter.view);
-    this.app.stage.addChild(this.world);
-
-    this.layers.push(backlog, pens, roaming, status, growth);
-    for (const layer of this.layers) layer.apply(this.toggles);
-    backlog.update(0, 0);
-    pens.update(0, 0);
-    roaming.update(0, 0);
-    status.update(0, 0);
-
-    this.tick = (ticker) => {
-      const dt = this.toggles.motion ? Math.min(ticker.deltaMS / 1000, 0.05) : 0;
-      if (dt > 0) this.time += dt;
-      for (const layer of this.layers) layer.update(dt, this.time);
-      if (this.camera.moving) {
-        this.camera.update(ticker.deltaMS / 1000);
-        this.frame();
-      }
-    };
+    this.art = await loadGlen();
+    const art = this.art;
+    for (const layer of art.manifest.layers) {
+      const holder = new Container();
+      const ground = new Container();
+      const actors = new Container();
+      actors.sortableChildren = true;
+      holder.addChild(new Sprite(art.layers.get(layer.id)!), ground, actors);
+      this.stage.addChild(holder);
+      this.holds.push({ id: layer.id, parallax: layer.parallax, holder, ground, actors });
+    }
+    this.populate();
+    this.tick = (ticker) => this.update(ticker.deltaMS / 1000);
     this.app.ticker.add(this.tick);
     this.ready = true;
+    this.layout(...this.view);
   }
 
-  /**
-   * Shows the same farm on another template, or on the one the state and
-   * field count choose with null. The state is not touched. Fields move to
-   * the slots of the new template, and any slot left over is open hill.
-   */
-  async useTemplate(id: string | null): Promise<void> {
-    this.requested = id;
-    await this.redraw(sceneFor(this.current.state, this.current.sprites, id), 0);
+  private hold(id: string): Hold {
+    return this.holds.find((hold) => hold.id === id) ?? this.holds[this.holds.length - 1];
   }
 
-  /**
-   * Draws a changed farm, such as after the Land Registry adds or archives a
-   * field, on the same template choice. The frame ends over the section of
-   * `focusId`, or stays over the section it was on.
-   */
-  async setFarm(state: FarmState, focusId?: string): Promise<void> {
-    const next = sceneFor(state, this.current.sprites, this.requested);
-    const focus = focusId ? next.map.fields.find((field) => field.id === focusId) : undefined;
-    const section = focus
-      ? Math.min(next.map.sections - 1, Math.floor(focus.centre[0] / next.map.canvas[0]))
-      : this.section;
-    await this.redraw(next, section);
+  /** Draws flocks, lone sheep, condition, the gate and the collie from the state. */
+  private populate(): void {
+    const art = this.art!;
+    const { manifest } = art;
+    for (const hold of this.holds) {
+      for (const child of [...hold.ground.removeChildren(), ...hold.actors.removeChildren()]) {
+        child.destroy({ children: true });
+      }
+    }
+    this.actors = [];
+    this.fogs = [];
+
+    const { state, map } = this.current;
+    this.placed = assignSlots(map.fields, state.fields, manifest.fields);
+
+    const live = new Set<string>();
+    let total = 0;
+    for (const field of map.fields) {
+      const slot = this.placed.get(field.id);
+      const info = state.fields[field.id];
+      if (!slot || !info) continue;
+      const hold = this.hold(slot.layer);
+      const k = slot.scale;
+
+      this.drawCondition(hold, field.id, slot, visibleUntended(info, this.growthPreview), info.status.includes("fog"));
+
+      const flock = new Sprite(art.flocks[Math.floor(hash(field.id) * art.flocks.length) % art.flocks.length]);
+      fit(flock, manifest.sprites.flock.displayWidth * k, manifest.sprites.flock.anchor);
+      flock.position.set(slot.anchor[0], slot.anchor[1]);
+      flock.zIndex = slot.anchor[1];
+      hold.actors.addChild(flock);
+
+      const sheep: readonly (Sheep | null)[] = info.sheep ?? Array.from({ length: Math.min(info.active, SOFT_CAP) }, () => null);
+      sheep.forEach((one, index) => {
+        const key = `${field.id}:${one?.id ?? `#${index}`}`;
+        live.add(key);
+        let walker = this.walkers.get(key);
+        if (!walker) {
+          walker = newWalker(key, slot.polygon, slot.anchor);
+          this.walkers.set(key, walker);
+        }
+        const sprite = new Sprite(art.sheep.idle);
+        const fox = one && one.deadline && foxNear(one) ? new Sprite(art.fox) : null;
+        if (fox) fit(fox, manifest.sprites.fox.displayWidth * k, manifest.sprites.fox.anchor);
+        hold.actors.addChild(sprite);
+        if (fox) hold.actors.addChild(fox);
+        this.actors.push({ key, slot, walker, deadline: fox !== null, sprite, fox });
+        total++;
+      });
+    }
+    for (const key of this.walkers.keys()) if (!live.has(key)) this.walkers.delete(key);
+    // A few sheep out is calm; a lot is busier. Nothing is written on the glen.
+    this.busy = Math.min(1, Math.max(0, (total - 4) / 16));
+
+    const near = this.hold(manifest.gate.layer);
+    const gate = new Sprite(art.gate);
+    fit(gate, manifest.sprites.gate.displayWidth * manifest.gate.scale, manifest.sprites.gate.anchor);
+    gate.position.set(manifest.gate.x, manifest.gate.y);
+    gate.zIndex = manifest.gate.y;
+    near.actors.addChild(gate);
+    if (art.collie && manifest.collie) {
+      const collie = new Sprite(art.collie);
+      fit(collie, manifest.sprites.collie.displayWidth * manifest.collie.scale, manifest.sprites.collie.anchor);
+      collie.position.set(manifest.collie.x, manifest.collie.y);
+      collie.zIndex = manifest.collie.y;
+      this.hold(manifest.collie.layer).actors.addChild(collie);
+    }
+    this.syncActors();
   }
 
-  private async redraw(next: SceneData, section: number): Promise<void> {
-    this.ready = false;
-    this.current = next;
-    this.focus = null;
-    this.status = null;
-    this.gatepost = null;
-    this.pens = null;
-    const frame = frameOf(next);
-    this.camera = new Camera(frame);
-    this.camera.aim(overviewPose(frame, Math.min(section, next.map.sections - 1)), true);
-    await this.load();
-    this.growth?.show(this.growthPreview);
-    this.layout(this.viewSize[0], this.viewSize[1]);
+  /** Fog and overgrowth, kept inside the field. */
+  private drawCondition(hold: Hold, id: string, slot: GlenField, untended: number, fog: boolean): void {
+    const art = this.art!;
+    const grown = untended >= SLIP_AT;
+    if (!grown && !fog) return;
+    const sprites = art.manifest.sprites;
+    const patch = new Container();
+    const mask = new Graphics().poly(slot.polygon.flatMap((p) => [p[0], p[1]])).fill(0xffffff);
+    patch.addChild(mask);
+    patch.mask = mask;
+
+    if (grown) {
+      // Stronger neglect: more patches, bigger and fuller. Past OVERGROWN_AT they crowd in.
+      const t = Math.min(1, (untended - SLIP_AT) / (1 - SLIP_AT));
+      const count = 1 + Math.floor(t * 3.99);
+      for (let i = 0; i < count; i++) {
+        const sprite = new Sprite(art.overgrowth);
+        fit(sprite, sprites.overgrowth.displayWidth * slot.scale * (0.55 + 0.55 * t), sprites.overgrowth.anchor);
+        const at = i === 0 ? slot.anchor : spot(`${id}og${i}`, slot);
+        sprite.position.set(at[0], at[1]);
+        sprite.alpha = 0.55 + 0.45 * t;
+        patch.addChild(sprite);
+      }
+    }
+    if (fog) {
+      const sprite = new Sprite(art.fog);
+      fit(sprite, sprites.fog.displayWidth * slot.scale, sprites.fog.anchor);
+      sprite.position.set(slot.centroid[0], slot.centroid[1]);
+      sprite.alpha = 0.9;
+      sprite.visible = this.toggles.fog;
+      patch.addChild(sprite);
+      this.fogs.push({ sprite, base: slot.centroid[0], seed: hash(id) * 6.28 });
+    }
+    hold.ground.addChild(patch);
   }
 
-  /** Drops the layers of the farm being replaced. */
-  private clear(): void {
-    if (this.tick) this.app.ticker.remove(this.tick);
-    this.tick = null;
-    this.layers.length = 0;
-    for (const child of this.world.removeChildren()) child.destroy({ children: true });
-  }
-
-  layout(viewWidth: number, viewHeight: number): void {
-    this.viewSize = [viewWidth, viewHeight];
-    const [designW, designH] = this.data.map.canvas;
-    const fittedW = Math.max(1, Math.round(Math.min(viewWidth, (viewHeight * designW) / designH)));
-    const fittedH = Math.max(1, Math.round((fittedW * designH) / designW));
-    this.app.renderer.resize(fittedW, fittedH);
-    this.frame();
-  }
-
-  pan(dx: number, dy: number): void {
-    const scale = this.world.scale.x || 1;
-    this.camera.pan(dx / scale, dy / scale, this.focus !== null);
-    this.frame();
-  }
-
-  zoomAt(factor: number, clientX: number, clientY: number): void {
-    this.camera.zoomAt(factor, this.clientToDesign(clientX, clientY), this.focus !== null);
-    this.frame();
-  }
-
-  /** Places the world for the camera. */
-  private frame(): void {
-    const width = this.app.screen.width;
-    this.pose(this.camera.pose, width);
-  }
-
-  private pose(pose: Pose, width: number): void {
-    const { scale, offset } = this.camera.transform(pose, width);
-    this.world.scale.set(scale);
-    this.world.position.set(offset[0], offset[1]);
-    if (this.counter) {
-      this.counter.view.visible = !this.focus;
-      // The tag belongs to the glass, not the hillside, so it stays in the corner.
-      this.counter.pin(pose, this.data.map.canvas);
+  private syncActors(): void {
+    const art = this.art!;
+    const sprites = art.manifest.sprites;
+    for (const actor of this.actors) {
+      const { walker, slot, sprite, fox } = actor;
+      const texture: Texture = art.sheep[walker.mode];
+      if (sprite.texture !== texture) sprite.texture = texture;
+      fit(sprite, sprites.sheep.displayWidth * slot.scale, sprites.sheep.anchor, walker.dir);
+      const bob = walker.mode === "walk" ? Math.sin(this.time * 6 + walker.x) * 1.2 * slot.scale : 0;
+      sprite.position.set(walker.x, walker.y + bob);
+      sprite.zIndex = walker.y;
+      if (fox) {
+        // The art faces left; the fox stays just behind the sheep.
+        fit(fox, sprites.fox.displayWidth * slot.scale, sprites.fox.anchor, walker.dir);
+        fox.position.set(walker.x - walker.dir * sprites.sheep.displayWidth * slot.scale * 0.7, walker.y);
+        fox.zIndex = walker.y;
+        fox.visible = this.toggles.fox;
+      }
     }
   }
 
-  setToggle(key: ToggleKey, on: boolean): void {
-    this.toggles = { ...this.toggles, [key]: on };
-    for (const layer of this.layers) layer.apply(this.toggles);
+  private update(seconds: number): void {
+    const dt = Math.min(seconds, 0.05);
+    const still = !this.toggles.motion;
+    if (!still) this.time += dt;
+    for (const actor of this.actors) {
+      stepWalker(actor.walker, dt, actor.slot.polygon, actor.slot.scale, this.busy, still);
+    }
+    for (const fog of this.fogs) fog.sprite.x = fog.base + (still ? 0 : Math.sin(this.time * 0.15 + fog.seed) * 14);
+    this.syncActors();
+    if (this.cam.moving) {
+      this.cam.update(dt);
+      this.place();
+    }
   }
 
-  cycleGrowth(): GrowthPreview {
-    this.growthPreview = nextGrowthPreview(this.growthPreview);
-    this.growth?.show(this.growthPreview);
-    return this.growthPreview;
+  // ---- camera ----------------------------------------------------------
+
+  /** Pixels of screen per panorama pixel: fills the height, never stretches. */
+  private fitScale(width = this.view[0], height = this.view[1]): number {
+    const { panorama } = this.art?.manifest ?? { panorama: { width: 4280, height: 1200 } };
+    // Taller than the glen: fit the height. Wider than it can fill: fit the width.
+    return Math.max(height / panorama.height, width / panorama.width);
   }
 
-  pick(x: number, y: number): FieldDef | null {
+  /** The furthest the left edge can go with the foreground still covering the view. */
+  private maxCam(width = this.view[0], height = this.view[1]): number {
+    const panorama = this.art?.manifest.panorama ?? { width: 4280, height: 1200 };
+    return Math.max(0, panorama.width - width / this.fitScale(width, height));
+  }
+
+  private place(width = this.view[0], height = this.view[1]): void {
+    if (!this.art) return;
+    const s = this.fitScale(width, height);
+    const top = height - this.art.manifest.panorama.height * s;
+    this.cam.clamp();
+    for (const hold of this.holds) {
+      hold.holder.scale.set(s);
+      hold.holder.position.set(-this.cam.x * hold.parallax * s, top);
+    }
+  }
+
+  layout(viewWidth: number, viewHeight: number): void {
+    this.view = [Math.max(1, viewWidth), Math.max(1, viewHeight)];
+    this.app.renderer.resize(this.view[0], this.view[1]);
+    this.place();
+  }
+
+  /** A finger or mouse dragging by this many screen pixels. */
+  drag(dx: number): void {
+    this.cam.drag(dx / this.fitScale());
+    this.place();
+  }
+
+  /** Let go at this speed, in screen pixels per second. */
+  fling(velocity: number): void {
+    this.cam.fling(velocity / this.fitScale());
+  }
+
+  /** Turns the head to a field. No zoom: the glen is always the whole picture. */
+  lookAt(field: FieldDef | null, pan = true): void {
+    this.focus = field;
+    if (!pan) return;
+    const slot = field ? this.placed.get(field.id) : undefined;
+    if (!slot) return;
+    const p = this.hold(slot.layer).parallax;
+    this.cam.aim((slot.centroid[0] - this.view[0] / (2 * this.fitScale())) / p);
+  }
+
+  /** Starts tilt-to-pan. Call from a tap. Resolves to whether it is on. */
+  async enableTilt(): Promise<boolean> {
+    if (this.stopTilt) return true;
+    this.stopTilt = await startTilt((speed) => this.cam.setTilt(this.toggles.motion ? speed : 0));
+    return this.stopTilt !== null;
+  }
+
+  disableTilt(): void {
+    this.stopTilt?.();
+    this.stopTilt = null;
+  }
+
+  // ---- picking ---------------------------------------------------------
+
+  /** The farm field under a screen point, from the glen field it stands in. */
+  pick(clientX: number, clientY: number): FieldDef | null {
+    const rect = this.app.canvas.getBoundingClientRect();
+    const s = this.fitScale();
+    const y = (clientY - rect.top - (this.view[1] - this.art!.manifest.panorama.height * s)) / s;
     let best: FieldDef | null = null;
     let bestArea = Number.POSITIVE_INFINITY;
-    for (const field of this.data.map.fields) {
-      if (!pointInPolygon(x, y, field.polygon)) continue;
-      const area = polygonArea(field.polygon);
+    for (const field of this.current.map.fields) {
+      const slot = this.placed.get(field.id);
+      if (!slot) continue;
+      const x = (clientX - rect.left) / s + this.cam.x * this.hold(slot.layer).parallax;
+      if (!pointInPolygon(x, y, slot.polygon)) continue;
+      const area = polygonArea(slot.polygon);
       if (area < bestArea) {
         best = field;
         bestArea = area;
@@ -304,94 +352,67 @@ export class FarmScene {
     return best;
   }
 
-  designToClient(point: Point): { x: number; y: number } {
+  /** Where a field stands on screen, for placing its card. */
+  clientPointOf(field: FieldDef): { x: number; y: number } | null {
+    const slot = this.placed.get(field.id);
+    if (!slot || !this.art) return null;
     const rect = this.app.canvas.getBoundingClientRect();
-    const { width, height } = this.app.screen;
-    const { scale, position } = this.world;
+    const s = this.fitScale();
+    const top = this.view[1] - this.art.manifest.panorama.height * s;
     return {
-      x: rect.left + ((point[0] * scale.x + position.x) / width) * rect.width,
-      y: rect.top + ((point[1] * scale.y + position.y) / height) * rect.height,
+      x: rect.left + (slot.centroid[0] - this.cam.x * this.hold(slot.layer).parallax) * s,
+      y: rect.top + top + slot.centroid[1] * s,
     };
   }
 
-  clientToDesign(clientX: number, clientY: number): Point {
-    const rect = this.app.canvas.getBoundingClientRect();
-    const { width, height } = this.app.screen;
-    const { scale, position } = this.world;
-    return [
-      (((clientX - rect.left) / rect.width) * width - position.x) / scale.x,
-      (((clientY - rect.top) / rect.height) * height - position.y) / scale.y,
-    ];
+  // ---- state -----------------------------------------------------------
+
+  setToggle(key: ToggleKey, on: boolean): void {
+    this.toggles = { ...this.toggles, [key]: on };
+    if (key === "motion") {
+      this.cam.calm = !on;
+      if (!on) this.cam.setTilt(0);
+    }
+    for (const fog of this.fogs) fog.sprite.visible = this.toggles.fog;
+    this.syncActors();
   }
+
+  cycleGrowth(): GrowthPreview {
+    this.growthPreview = nextGrowthPreview(this.growthPreview);
+    this.populate();
+    return this.growthPreview;
+  }
+
+  /** Shows the same farm on another template's field list, or the automatic one with null. */
+  async useTemplate(id: string | null): Promise<void> {
+    this.requested = id;
+    this.current = sceneFor(this.current.state, this.current.sprites, id);
+    this.populate();
+  }
+
+  /** Draws a changed farm, such as after a sheep is added. The view stays where it is. */
+  async setFarm(state: FarmState, focusId?: string): Promise<void> {
+    this.current = sceneFor(state, this.current.sprites, this.requested);
+    this.focus = focusId ? (this.current.map.fields.find((field) => field.id === focusId) ?? null) : this.focus;
+    if (this.ready) this.populate();
+  }
+
+  // ---- export ----------------------------------------------------------
 
   async exportPng(): Promise<HTMLCanvasElement> {
     this.assertReady();
-    const [width, height] = this.data.map.canvas;
-    const { pixels, width: w, height: h } = this.snapshot(width, height);
-    return pixelsToCanvas(pixels, w, h);
+    const [width, height] = this.view;
+    return pixelsToCanvas(...pixelTriple(capturePixels(this.app.renderer, this.stage, width, height)));
   }
 
   async exportEink(): Promise<HTMLCanvasElement> {
     this.assertReady();
-    const field = this.focus;
-    this.prepareForEink(true);
-    let frame: ReturnType<FarmScene["snapshot"]>;
     try {
-      frame = this.snapshot(800, 450, false);
+      this.place(800, 450);
+      const { pixels, width, height } = capturePixels(this.app.renderer, this.stage, 800, 450);
+      return pixelsToCanvas(floydSteinberg(pixels, width, height), width, height);
     } finally {
-      this.prepareForEink(false);
-    }
-    const { pixels, width: w, height: h } = frame;
-    const canvas = pixelsToCanvas(floydSteinberg(pixels, w, h), w, h);
-    if (field) {
-      const board = this.gatepost?.boardRect();
-      if (board) {
-        stampNameOnBoard(canvas, this.badgeText(field).name, this.designBoxToExport(board, 800));
-      }
-      return canvas;
-    }
-    // The tag is pinned to the frame, so its place does not depend on the pose.
-    const box = this.data.map.counter;
-    const k = 800 / this.data.map.canvas[0];
-    stampBadge(canvas, counterLabel(this.data.state), {
-      x: box.x * k,
-      y: box.y * k,
-      w: box.w * k,
-      h: box.h * k,
-    });
-    return canvas;
-  }
-
-  private designBoxToExport(
-    box: { x: number; y: number; w: number; h: number },
-    exportWidth: number,
-  ): { x: number; y: number; w: number; h: number } {
-    const pose = this.camera.target;
-    const { scale, offset } = this.camera.transform(pose, exportWidth);
-    return {
-      x: box.x * scale + offset[0],
-      y: box.y * scale + offset[1],
-      w: box.w * scale,
-      h: box.h * scale,
-    };
-  }
-
-  private prepareForEink(on: boolean): void {
-    this.backlog?.setEink(on);
-    this.growth?.setEink(on);
-    this.gatepost?.setEink(on);
-  }
-
-  /** Renders the active view at an exact size, then puts the screen back. */
-  private snapshot(width: number, height: number, tags = true) {
-    this.pose(this.camera.target, width);
-    if (!tags) {
-      if (this.counter) this.counter.view.visible = false;
-    }
-    try {
-      return capturePixels(this.app.renderer, this.app.stage, width, height);
-    } finally {
-      this.frame();
+      this.place();
     }
   }
 
@@ -400,6 +421,27 @@ export class FarmScene {
   }
 }
 
-function frameOf(data: SceneData): Frame {
-  return { view: data.map.canvas, world: data.map.world };
+function pixelTriple(frame: { pixels: Uint8ClampedArray; width: number; height: number }): [Uint8ClampedArray, number, number] {
+  return [frame.pixels, frame.width, frame.height];
+}
+
+/** Sizes a sprite to a drawn width, anchors it, and faces it. The art faces left. */
+function fit(sprite: Sprite, width: number, anchor: readonly [number, number], dir: 1 | -1 = -1): void {
+  const k = width / sprite.texture.width;
+  sprite.anchor.set(anchor[0], anchor[1]);
+  sprite.scale.set(dir === 1 ? -k : k, k);
+}
+
+/** A repeatable point inside a field. */
+function spot(seed: string, slot: GlenField): Point {
+  const xs = slot.polygon.map((p) => p[0]);
+  const ys = slot.polygon.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  for (let i = 0; i < 16; i++) {
+    const x = x0 + hash(`${seed}x${i}`) * (Math.max(...xs) - x0);
+    const y = y0 + hash(`${seed}y${i}`) * (Math.max(...ys) - y0);
+    if (pointInPolygon(x, y, slot.polygon)) return [x, y];
+  }
+  return slot.anchor;
 }

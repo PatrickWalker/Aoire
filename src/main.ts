@@ -29,16 +29,16 @@ async function main(): Promise<void> {
   const base = readFarmState(raw);
   const app = new Application();
   await app.init({
-    width: data.map.canvas[0],
-    height: data.map.canvas[1],
-    background: "#e6d5a8",
+    width: window.innerWidth,
+    height: window.innerHeight,
+    background: "#7d868f",
     antialias: true,
     autoDensity: true,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     preference: "webgl",
   });
   app.stage.eventMode = "none";
-  app.canvas.setAttribute("aria-label", "Aoire hillside. Click a field to step out into it.");
+  app.canvas.setAttribute("aria-label", "Aoire glen. Drag to look along the valley.");
   stage.append(app.canvas);
 
   const scene = new FarmScene(app, data);
